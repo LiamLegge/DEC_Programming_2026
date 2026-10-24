@@ -258,6 +258,10 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
                 if (open != std::string::npos && firstNumber(value.substr(open), num)) r.distanceKm = num;
                 else if (firstNumber(value, num)) r.distanceKm = num / 1000.0;
             } else if (key == "ESTIMATED TRAVEL TIME" && firstNumber(value, num)) {
+                // "4 min", "0.06 hours" or "215 s": convert to whole minutes.
+                std::string unit = upper(value);
+                if (unit.find("HOUR") != std::string::npos || unit.find(" H") != std::string::npos) num *= 60;
+                else if (unit.find("SEC") != std::string::npos || unit.find(" S") != std::string::npos) num /= 60;
                 r.travelMin = std::max(1, static_cast<int>(std::lround(num)));
             } else if (key.find("ACCESS TYPE") != std::string::npos) {
                 accessType = value;

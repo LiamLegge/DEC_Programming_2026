@@ -129,6 +129,10 @@ button.primary:hover { filter: brightness(1.08); }
 .trace div.ev { color: var(--bad); font-weight: 600; }
 .trace .k { color: var(--ink-3); font-family: var(--mono); }
 .stepdetail { margin-top: 10px; }
+.risk { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 6px; vertical-align: middle; }
+.risk.HIGH { background: var(--bad); } .risk.MEDIUM { background: var(--warn); } .risk.LOW { background: var(--good); }
+.advice-card ul { margin: 6px 0 0; padding-left: 18px; }
+.advice-card .metrics { font-size: .82rem; color: var(--ink-2); margin-top: 2px; }
 .report pre { max-height: 460px; font-size: 0.78rem; }
 footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-top: 1px solid var(--line); }
 </style>
@@ -254,6 +258,8 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
       <tr><td>Time resolution</td><td>1-minute slots</td><td>5-minute slots, or continuous time</td><td>Matches the whole-minute travel times in the data. Finer is exact but slower; coarser rounds every trip up.</td></tr>
       <tr><td>Spreading hourly capacity</td><td><code>⌊r(t+1)/60⌋ − ⌊rt/60⌋</code> vehicles in minute <i>t</i></td><td>Fractional <code>r/60</code> per minute</td><td>Whole vehicles only, and any 60 consecutive minutes admit exactly the hourly rate (500/h → 8 or 9 per minute).</td></tr>
       <tr><td>Road direction</td><td>Decided per minute: one-way traffic gets 100% of capacity; if both directions are used in that minute, each gets 50%</td><td>Full capacity each way; one shared capacity; or fixed one-way/two-way designations per road</td><td>All roads treated the same. Outbound evacuation keeps 100% until an EMS van needs to drive in; that minute turns two-way. Realistic for a traffic-controlled evacuation, and the halves always add up to the road's capacity.</td></tr>
+      <tr><td>Car occupancy</td><td>6 people per car: everyone is alerted by phone at t=0, reports their situation in the app, and riders are matched to spare seats so every car leaves full</td><td>The file's 2.5 people/vehicle</td><td>Fewer, fuller cars clear the roads much faster (cars finish in ~35 min instead of ~70). Set by <code>CAR_OCCUPANCY</code>; the report notes the file's figure.</td></tr>
+      <tr><td>Tents</td><td>10% of cars carry a 4-person tent, reported in the app; each adds 4 places at the shelter the car reaches</td><td>No tents; 10% of people own one</td><td>Shelters can take more than their bed count, and the app tells each shelter how many places it needs. Set by <code>TENT_CAR_SHARE</code> / <code>TENT_CAPACITY</code>.</td></tr>
       <tr><td>Who drives</td><td>85% of residents leave by car; the rest (rounded up per zone) wait for EMS</td><td>Everyone drives; a per-zone access rate</td><td>Models people without a car or unable to drive. Set by <code>CAR_ACCESS</code>. "Everyone has a car" in the results shows what it costs.</td></tr>
       <tr><td>EMS fleet</td><td>2 vans × 10 seats at every shelter open at the start, 5 min to load</td><td>Buses; unlimited vehicles; vans at a depot</td><td>The fleet size usually sets the finish time; the EMS fleet bound shows how close we get. Set by the <code>EMS_*</code> keys.</td></tr>
       <tr><td>EMS priority</td><td>EMS is planned first and gets road capacity first; cars use what is left</td><td>Cars first; one shared queue</td><td>EMS runs are the longest chain and serve the most vulnerable, so they decide completion. Cars barely slow down because vans are few.</td></tr>
@@ -360,7 +366,7 @@ while some group can still reach a shelter:
         <h4>Options</h4>
         <label class="opt"><input type="checkbox" id="optForesight"><span>Foresight <small>Know every event at t=0 instead of reacting when it happens</small></span></label>
         <label class="opt"><input type="checkbox" id="optBpr"><span>BPR congestion <small>Roads slow down as they fill: t₀·(1+0.15(v/c)⁴)</small></span></label>
-        <p style="font-size:.78rem;color:var(--ink-3);margin:8px 0 0">Car access and the EMS fleet come from the scenario text: <code>CAR_ACCESS</code>, <code>EMS_VEHICLES_PER_SHELTER</code>, <code>EMS_VEHICLE_CAPACITY</code>, <code>EMS_LOAD_TIME</code>. Add or edit those lines and press Run.</p>
+        <p style="font-size:.78rem;color:var(--ink-3);margin:8px 0 0">Team assumptions come from the scenario text (defaults in brackets): <code>CAR_OCCUPANCY</code> [6], <code>CAR_ACCESS</code> [85%], <code>TENT_CAR_SHARE</code> [10%], <code>TENT_CAPACITY</code> [4], <code>EMS_VEHICLES_PER_SHELTER</code> [2], <code>EMS_VEHICLE_CAPACITY</code> [10], <code>EMS_LOAD_TIME</code> [5]. Add or edit those lines and press Run. Town-generator files (towns, routes, status) are read too.</p>
         <div class="row" style="margin-top:10px">
           <button class="primary" id="runBtn">Run planner</button>
           <label class="row" style="font-size:.82rem;cursor:pointer"><input type="file" id="jsonFile" accept=".json,application/json" style="display:none"><span style="text-decoration:underline">Load C++ plan.json</span></label>
@@ -379,7 +385,8 @@ while some group can still reach a shelter:
           <div><i style="background:var(--edge)"></i>idle road</div>
           <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>use in last 60 min</div>
           <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed / reduced</div>
-          <div>● car convoy (size ∝ cars, colour = origin)</div>
+          <div>● car convoy (size ∝ cars, colour = origin) · ⛺ tents pitched at a shelter</div>
+          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:2px dashed var(--bad);vertical-align:middle;margin-right:4px"></span>zone risk ring (red HIGH, amber MEDIUM)</div>
           <div><span style="display:inline-block;width:10px;height:10px;border:2px solid var(--bad);vertical-align:middle;margin-right:4px"></span>EMS van (filled = loaded) · ⇄ two-way minute</div>
         </div>
       </div>
@@ -397,6 +404,7 @@ while some group can still reach a shelter:
 
       <div class="tabs" role="tablist">
         <button class="on" data-tab="steps">Planner steps</button>
+        <button data-tab="prevent">Preventative</button>
         <button data-tab="report">Report output</button>
         <button data-tab="assign">Assignments</button>
       </div>
@@ -408,6 +416,7 @@ while some group can still reach a shelter:
         <div class="trace" id="trace"></div>
         <div class="stepdetail card" id="stepDetail">Select a step to see why the planner made it.</div>
       </div>
+      <div class="tabpane" id="tab-prevent"><div id="advice" class="grid"></div></div>
       <div class="tabpane report" id="tab-report"><pre id="reportText"></pre></div>
       <div class="tabpane" id="tab-assign"><div class="tablewrap"><table id="assignTable"></table></div></div>
     </div>
@@ -464,7 +473,8 @@ const Engine = (() => {
   const KNOWN_KEYS = new Set(["NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS",
     "POPULATION", "VEHICLE_OCCUPANCY", "IDEAL_EVACUATION_TIME", "IDEAL_TIME", "EVACUATION_POPULATION",
     "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS", "CAR_ACCESS",
-    "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME"]);
+    "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME", "CAR_OCCUPANCY", "TENT_CAR_SHARE",
+    "TENT_CAPACITY", "EMS_STATIONED"]);
 
   const splitList = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const toNum = (s) => { const v = parseFloat(String(s).trim()); return Number.isFinite(v) ? v : null; };
@@ -500,8 +510,9 @@ const Engine = (() => {
 
   function newScenario(name) {
     const sc = { name, nodes: [], index: new Map(), isShelter: [], capacity: [], closed: [], population: [],
-      occupancy: 2.5, idealTimeMin: -1, declaredTotal: -1, roads: [], events: [], warnings: [],
-      carAccess: 0.85, emsPerShelter: 2, emsCapacity: 10, emsLoadMin: 5 };
+      occupancy: 6, fileOccupancy: -1, idealTimeMin: -1, declaredTotal: -1, roads: [], events: [], warnings: [],
+      carAccess: 0.85, emsPerShelter: 2, emsCapacity: 10, emsLoadMin: 5, tentCarShare: 0.10, tentCapacity: 4,
+      longitude: [], latitude: [], emsStationed: [] };
     // People in a group who need an EMS pickup (rounded up).
     sc.emsShare = (people) => {
       const need = people * (1 - sc.carAccess);
@@ -515,6 +526,7 @@ const Engine = (() => {
       const id = sc.nodes.length;
       sc.nodes.push(n); sc.index.set(n, id);
       sc.isShelter.push(false); sc.capacity.push(0); sc.closed.push(false); sc.population.push(0);
+      sc.longitude.push(NaN); sc.latitude.push(NaN); sc.emsStationed.push(0);
       return id;
     };
     sc.roadIndex = (id) => {
@@ -577,11 +589,108 @@ const Engine = (() => {
     return null;
   }
 
+  // ----- Town-generator format (datainput/getTown.js) -----
+  // "Evacuation" towns are in danger: residents leave, their shelters are not
+  // used. "Safe" towns are open shelters. Every listed pair is a two-way road.
+  const TOWN_RE = /^\d+\.\s+(.+?)\s*\(([A-Za-z ]+)\)\s*$/;
+  function accessTypeCapacity(type) {
+    const u = type.toUpperCase();
+    if (u.includes("HIGHWAY")) return 1800;
+    if (u.includes("TRAIL")) return 300;
+    return 800;
+  }
+  function isGeneratorFormat(lines) {
+    return lines.some((l) => l.startsWith("Pairwise distances between towns") || /^\d+\.\s+.+\([A-Za-z ]+\)\s*$/.test(l));
+  }
+  function firstNumber(text) {
+    const m = text.match(/-?\d[\d,]*(?:\.\d+)?/);
+    return m ? toNum(m[0].replace(/,/g, "")) : null;
+  }
+  function parseGeneratorFormat(sc, lines) {
+    const towns = new Map();
+    let town = -1, roadIdx = -1, accessType = "", roadHasCapacity = false, assumedCapacity = 0;
+    const finishRoad = () => {
+      if (roadIdx >= 0 && !roadHasCapacity) { sc.roads[roadIdx].capacityVehHr = accessTypeCapacity(accessType); assumedCapacity++; }
+      roadIdx = -1; accessType = ""; roadHasCapacity = false;
+    };
+    for (const line of lines) {
+      if (!line) continue;
+      const m = line.match(TOWN_RE);
+      if (m) {
+        finishRoad();
+        town = sc.nodeId(m[1].trim(), true);
+        if (!towns.has(town)) towns.set(town, { capacity: 0, population: -1, evacuate: false });
+        continue;
+      }
+      const colon = line.indexOf(":");
+      if (colon < 0) {
+        for (let pos = line.indexOf(" to "); pos >= 0; pos = line.indexOf(" to ", pos + 1)) {
+          const a = sc.nodeId(line.slice(0, pos).trim(), false), b = sc.nodeId(line.slice(pos + 4).trim(), false);
+          if (a < 0 || b < 0 || a === b) continue;
+          finishRoad();
+          town = -1;
+          sc.roads.push({ id: `${sc.nodes[a]}-${sc.nodes[b]}`, a, b, distanceKm: 0, capacityVehHr: 0, travelMin: 0,
+            initialFactor: 1, initialCondition: "Normal" });
+          roadIdx = sc.roads.length - 1;
+          break;
+        }
+        continue;
+      }
+      const key = line.slice(0, colon).trim().toUpperCase(), value = line.slice(colon + 1).trim();
+      let num;
+      if (roadIdx >= 0) {
+        const r = sc.roads[roadIdx];
+        if (key === "DRIVING ROUTE") {
+          const open = value.indexOf("(");
+          if (open >= 0 && (num = firstNumber(value.slice(open))) !== null) r.distanceKm = num;
+          else if ((num = firstNumber(value)) !== null) r.distanceKm = num / 1000;
+        } else if (key === "ESTIMATED TRAVEL TIME" && (num = firstNumber(value)) !== null) {
+          r.travelMin = Math.max(1, Math.round(num));
+        } else if (key.includes("ACCESS TYPE")) {
+          accessType = value;
+        } else if (key.includes("CAPACITY") && (num = firstNumber(value)) !== null && num >= 0) {
+          r.capacityVehHr = num; roadHasCapacity = true;
+        } else if (key === "CONDITION") {
+          const c = parseCondition(value);
+          if (c) { r.initialFactor = c.factor; r.initialCondition = c.label; }
+          else sc.warnings.push(`Unknown condition '${value}' on road ${r.id}; assumed Normal.`);
+        } else if (key === "BIDIRECTIONAL" && value.toUpperCase() === "FALSE") {
+          sc.warnings.push(`Road ${r.id} is marked one-way; treated as two-way (one-way roads are not modelled yet).`);
+        }
+      } else if (town >= 0) {
+        const tw = towns.get(town);
+        if (key === "LONGITUDE" && (num = toNum(value)) !== null) sc.longitude[town] = num;
+        else if (key === "LATITUDE" && (num = toNum(value)) !== null) sc.latitude[town] = num;
+        else if (key === "SHELTER CAPACITY" && (num = firstNumber(value)) !== null) tw.capacity = Math.round(num);
+        else if (key === "POPULATION" && (num = firstNumber(value)) !== null) tw.population = Math.round(num);
+        else if (key === "STATUS") tw.evacuate = value.toUpperCase().includes("EVAC");
+      }
+    }
+    finishRoad();
+    let placeholders = 0;
+    for (const id of [...towns.keys()].sort((x, y) => x - y)) {
+      const tw = towns.get(id);
+      if (tw.evacuate) {
+        if (tw.population < 0) { tw.population = tw.capacity; placeholders++; }
+        sc.population[id] = tw.population;
+      } else { sc.isShelter[id] = true; sc.capacity[id] = tw.capacity; }
+    }
+    if (placeholders > 0)
+      sc.warnings.push(`${placeholders} evacuating town(s) list no population; used each town's shelter capacity as a placeholder population.`);
+    if (assumedCapacity > 0)
+      sc.warnings.push(`${assumedCapacity} road(s) list no capacity; assumed from the access type (Highway 1800, Side road 800, Trail 300 veh/hr).`);
+  }
+
   function parseScenario(text, name = "scenario.txt") {
     const sc = newScenario(name);
     const lines = text.split(/\r?\n/).map((l) => l.trim());
-    let section = "none", commentEventTime = -1, declaredNodes = -1;
-    let pendingPops = [], pendingCaps = [], pendingClosed = [];
+    if (isGeneratorFormat(lines)) {
+      parseGeneratorFormat(sc, lines);
+      if (!sc.roads.length) throw new Error("No routes found in the scenario");
+      return sc;
+    }
+    let section = "none", commentEventTime = -1, declaredNodes = -1, carOccupancySet = false;
+    let pendingPops = [], pendingCaps = [], pendingClosed = [], pendingStation = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -614,9 +723,25 @@ const Engine = (() => {
         else if (key === "SHELTER_CAPACITIES") pendingCaps = parsePairs(sc, key, value);
         else if (key === "POPULATIONS" || key === "POPULATION") pendingPops.push(...parsePairs(sc, key, value));
         else if (key === "VEHICLE_OCCUPANCY") {
+          // Recorded but not used: our assumption is full cars (CAR_OCCUPANCY).
           const o = toNum(value);
-          if (o !== null && o > 0) sc.occupancy = o;
-          else sc.warnings.push(`Invalid VEHICLE_OCCUPANCY '${value}'; using 2.5.`);
+          if (o !== null && o > 0) sc.fileOccupancy = o;
+        } else if (key === "CAR_OCCUPANCY") {
+          const o = toNum(value);
+          if (o !== null && o > 0) { sc.occupancy = o; carOccupancySet = true; }
+          else sc.warnings.push(`Invalid CAR_OCCUPANCY '${value}'; using 6.`);
+        } else if (key === "TENT_CAR_SHARE") {
+          let a = toNum(value);
+          if (a !== null && a >= 0) {
+            if (value.includes("%") || a > 1) a /= 100;
+            sc.tentCarShare = Math.min(1, a);
+          } else sc.warnings.push(`Invalid TENT_CAR_SHARE '${value}'; using 10%.`);
+        } else if (key === "EMS_STATIONED") {
+          pendingStation = parsePairs(sc, key, value);
+        } else if (key === "TENT_CAPACITY") {
+          const v = toNum(value);
+          if (v !== null && v >= 0) sc.tentCapacity = Math.round(v);
+          else sc.warnings.push(`Invalid TENT_CAPACITY '${value}'; using 4.`);
         } else if (key === "IDEAL_EVACUATION_TIME" || key === "IDEAL_TIME") {
           const t = toNum(value); if (t !== null) sc.idealTimeMin = Math.round(t);
         } else if (key === "EVACUATION_POPULATION" || key === "TOTAL_POPULATION") {
@@ -674,6 +799,10 @@ const Engine = (() => {
       if (sc.nodeId(n, false) < 0) sc.warnings.push(`Population zone ${n} is not in LOCATIONS; added it as a new node.`);
       sc.population[sc.nodeId(n, true)] += Math.round(pop);
     }
+    for (const [n, vans] of pendingStation) {
+      if (sc.nodeId(n, false) < 0) sc.warnings.push(`EMS_STATIONED names unknown location ${n}; ignored.`);
+      else sc.emsStationed[sc.nodeId(n, false)] += Math.round(vans);
+    }
     for (const n of pendingClosed) {
       const id = sc.nodeId(n, false);
       if (id >= 0) sc.closed[id] = true; else sc.warnings.push(`Closed shelter ${n} is unknown; ignored.`);
@@ -685,6 +814,8 @@ const Engine = (() => {
       }
     }
     if (!sc.roads.length) throw new Error("No roads found in the scenario");
+    if (sc.fileOccupancy > 0 && !carOccupancySet && Math.abs(sc.fileOccupancy - sc.occupancy) > 1e-9)
+      sc.warnings.push(`VEHICLE_OCCUPANCY ${sc.fileOccupancy} replaced by the team assumption of ${sc.occupancy} people per car (riders coordinate so cars leave full); set CAR_OCCUPANCY to change it.`);
     if (declaredNodes >= 0 && declaredNodes !== sc.nodes.length)
       sc.warnings.push(`NODES says ${declaredNodes} but ${sc.nodes.length} locations were found.`);
     sc.nodes.forEach((n, i) => {
@@ -746,12 +877,18 @@ const Engine = (() => {
       this.closedFrom = sc.closed.map((c) => (c ? 0 : INF));
       this.usage = Array.from({ length: 2 * m }, () => []);
       this.shelterUsed = new Array(n).fill(0);
+      this.shelterTents = new Array(n).fill(0);
+      this.carsTotal = 0; this.tentsTotal = 0;
       this.pending = []; this.committed = []; this.trace = [];
       // EMS vans are stationed at every shelter that is open at the start.
       this.vans = []; this.vanNode = []; this.vanReady = [];
       for (let i = 0; i < n; i++) {
         if (!sc.isShelter[i] || sc.closed[i]) continue;
         for (let k = 1; k <= sc.emsPerShelter; k++) { this.vans.push({ home: i, number: k }); this.vanNode.push(i); this.vanReady.push(0); }
+      }
+      for (let i = 0; i < n; i++) {
+        const already = this.vans.filter((v) => v.home === i).length;
+        for (let k = 1; k <= sc.emsStationed[i]; k++) { this.vans.push({ home: i, number: already + k }); this.vanNode.push(i); this.vanReady.push(0); }
       }
       this.vanRetired = this.vans.map(() => false);
       this.vanBusy = this.vans.map(() => false);
@@ -782,7 +919,7 @@ const Engine = (() => {
       return Math.max(0, this.halfSlot(road, dir, t) - mine);
     }
     shelterOpenAt(node, t) { return t < this.closedFrom[node]; }
-    shelterRoom(s) { return this.sc.capacity[s] - this.shelterUsed[s]; }
+    shelterRoom(s) { return this.sc.capacity[s] + this.shelterTents[s] * this.sc.tentCapacity - this.shelterUsed[s]; }
     earliestEntry(road, from, t) {
       const last = this.sched[road][this.sched[road].length - 1][0];
       for (let k = t; k < this.opt.horizonMin; k++) {
@@ -834,12 +971,15 @@ const Engine = (() => {
 
     // ----- cars -----
     static peopleFor(c, v) { return v >= c.vehicles ? c.people : llround(v * c.people / c.vehicles); }
+    static tentsFor(c, v) { return v >= c.vehicles ? c.tents : Math.ceil(c.tents * v / c.vehicles - 1e-9); }
     vehiclesShelterAccepts(s, c) {
-      const room = this.shelterRoom(s);
-      if (room <= 0) return 0;
-      if (c.people <= room) return c.vehicles;
-      let v = Math.floor(room * c.vehicles / c.people);
-      while (v > 0 && Planner.peopleFor(c, v) > room) v--;
+      const room = this.shelterRoom(s), K = this.sc.tentCapacity;
+      const fits = (v) => Planner.peopleFor(c, v) <= room + Planner.tentsFor(c, v) * K;
+      if (fits(c.vehicles)) return c.vehicles;
+      const most = room + c.tents * K;
+      if (most <= 0) return 0;
+      let v = Math.min(c.vehicles, Math.floor(most * c.vehicles / c.people));
+      while (v > 0 && !fits(v)) v--;
       return v;
     }
     commit(idx, p, candidates) {
@@ -852,15 +992,16 @@ const Engine = (() => {
         if (free < flow) { flow = free; limit = `road ${sc.nodes[leg.from]}→${sc.nodes[leg.to]} in minute ${leg.enter} (${free} free slot${free === 1 ? "" : "s"})`; }
       }
       if (flow <= 0) return;
-      const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow), legs: c.legs.concat(p.legs.map((l) => ({ ...l }))),
-        shelter: p.target, arrival: p.arrival };
+      const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow), tents: Planner.tentsFor(c, flow),
+        legs: c.legs.concat(p.legs.map((l) => ({ ...l }))), shelter: p.target, arrival: p.arrival };
       this.reserve(p.legs, flow);
       this.shelterUsed[p.target] += part.people;
+      this.shelterTents[p.target] += part.tents;
       this.committed.push(part);
       this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.target, arrival: p.arrival,
-        legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people, limit,
-        candidates, waitingGroups: this.pending.length });
-      c.vehicles -= flow; c.people -= part.people;
+        legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people,
+        tents: part.tents, limit, candidates, waitingGroups: this.pending.length });
+      c.vehicles -= flow; c.people -= part.people; c.tents -= part.tents;
       if (c.vehicles <= 0 || c.people <= 0) this.pending.splice(idx, 1);
     }
     planCars() {
@@ -879,12 +1020,28 @@ const Engine = (() => {
 
     // ----- EMS -----
     addPopulation(node, t, people) {
-      if (people <= 0) return;
+      if (people <= 0) return false;
       const sc = this.sc, atShelter = sc.isShelter[node] && this.shelterOpenAt(node, t);
       const ems = atShelter ? 0 : sc.emsShare(people), cars = people - ems;
       if (cars > 0) this.pending.push({ origin: node, node, start: t, ready: t, people: cars,
-        vehicles: Math.ceil(cars / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+        vehicles: Math.ceil(cars / sc.occupancy - 1e-9), tents: 0, legs: [], shelter: -1, arrival: -1 });
       if (ems > 0) this.requests.push({ node, ready: t, people: ems, blocked: false });
+      return cars > 0;
+    }
+    // tentCarShare of all cars (rounded down) carry a tent, split across zones by largest remainder.
+    assignInitialTents() {
+      const share = this.sc.tentCarShare, rem = [];
+      for (const c of this.pending) this.carsTotal += c.vehicles;
+      this.tentsTotal = Math.floor(this.carsTotal * share + 1e-9);
+      let assigned = 0;
+      this.pending.forEach((c, i) => {
+        const expected = c.vehicles * share;
+        c.tents = Math.floor(expected + 1e-9);
+        assigned += c.tents;
+        rem.push([expected - c.tents, i]);
+      });
+      rem.sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : b[0] - a[0]));
+      for (let k = 0; assigned < this.tentsTotal && rem.length; k++, assigned++) this.pending[rem[k % rem.length][1]].tents++;
     }
     planEms() {
       const sc = this.sc;
@@ -959,7 +1116,13 @@ const Engine = (() => {
       } else {
         const id = sc.nodeId(ev.target, false), people = Math.round(ev.value);
         if (id < 0 || people <= 0) return;
-        this.addPopulation(id, t, people);
+        if (this.addPopulation(id, t, people)) {
+          const c = this.pending[this.pending.length - 1];
+          this.carsTotal += c.vehicles;
+          const total = Math.floor(this.carsTotal * sc.tentCarShare + 1e-9);
+          c.tents = total - this.tentsTotal;
+          this.tentsTotal = total;
+        }
         notes.push(`${people} additional people must leave ${ev.target}`);
       }
     }
@@ -977,6 +1140,7 @@ const Engine = (() => {
         c.ready = Math.max(arrivedAt, t);
         c.legs.length = j;
         this.shelterUsed[c.shelter] -= c.people;
+        this.shelterTents[c.shelter] -= c.tents;
         c.shelter = c.arrival = -1;
         released += c.vehicles;
         this.pending.push(c);
@@ -1028,6 +1192,7 @@ const Engine = (() => {
     run() {
       const sc = this.sc;
       sc.population.forEach((p, i) => this.addPopulation(i, 0, p));
+      this.assignInitialTents();
       const logs = [], evs = sc.events;
       let e = 0;
       while (e < evs.length && (this.opt.foresight || evs[e].time <= 0)) {
@@ -1056,7 +1221,8 @@ const Engine = (() => {
       for (const c of this.committed) car = Math.max(car, c.arrival);
       for (const tr of this.trips) ems = Math.max(ems, tr.arrival);
       return { committed: this.committed, stranded: this.pending, emsVehicles: this.vans, emsTrips: this.trips,
-        emsLeft: this.requests.filter((r) => r.people > 0), shelterUsed: this.shelterUsed, events: logs,
+        emsLeft: this.requests.filter((r) => r.people > 0), shelterUsed: this.shelterUsed, shelterTents: this.shelterTents,
+        totalCars: this.carsTotal, totalTents: this.tentsTotal, events: logs,
         carCompletionMin: car, emsCompletionMin: ems, completionMin: Math.max(car, ems) };
     }
   }
@@ -1128,7 +1294,9 @@ const Engine = (() => {
       }
       let drop = Infinity, base = Infinity, anyShelter = Infinity;
       for (let s = 0; s < n; s++) {
-        if (s === src || dist[s] === Infinity || !sc.isShelter[s]) continue;
+        if (dist[s] === Infinity) continue;
+        if (sc.emsStationed[s] > 0) { base = Math.min(base, dist[s]); anyShelter = Math.min(anyShelter, dist[s]); }
+        if (s === src || !sc.isShelter[s]) continue;
         if (shelterOpen[s] && sc.capacity[s] > 0) drop = Math.min(drop, dist[s]);
         if (!sc.closed[s] && sc.emsPerShelter > 0) base = Math.min(base, dist[s]);
         anyShelter = Math.min(anyShelter, dist[s]);
@@ -1145,11 +1313,144 @@ const Engine = (() => {
       }
     }
     let vans = 0;
-    for (let s = 0; s < n; s++) if (sc.isShelter[s] && !sc.closed[s]) vans += sc.emsPerShelter;
+    for (let s = 0; s < n; s++) { if (sc.isShelter[s] && !sc.closed[s]) vans += sc.emsPerShelter; vans += sc.emsStationed[s]; }
     fa.emsFleetBoundMin = vans > 0 ? emsVanMinutes / vans : 0;
     fa.flowBoundMin = fa.maxFlowVehHr > 0 ? 60 * fa.vehicles / fa.maxFlowVehHr : 0;
     fa.lowerBoundMin = Math.max(fa.flowBoundMin, fa.travelBoundMin, fa.emsBoundMin, fa.emsFleetBoundMin);
     return fa;
+  }
+
+  // Max flow from one zone into the open shelters; with unitRoads it counts edge-disjoint exit routes.
+  function zoneExitFlow(sc, roadFactor, shelterOpen, zone, unitRoads) {
+    const n = sc.nodes.length, T = n, arcs = [], g = Array.from({ length: n + 1 }, () => []);
+    const addArc = (u, v, cap) => { g[u].push(arcs.length); arcs.push({ to: v, cap }); g[v].push(arcs.length); arcs.push({ to: u, cap: 0 }); };
+    sc.roads.forEach((r, i) => {
+      if (roadFactor[i] <= 0) return;
+      const cap = unitRoads ? 1 : r.capacityVehHr * roadFactor[i];
+      addArc(r.a, r.b, cap); addArc(r.b, r.a, cap);
+    });
+    for (let i = 0; i < n; i++) if (i !== zone && sc.isShelter[i] && shelterOpen[i] && sc.capacity[i] > 0) addArc(i, T, 1e12);
+    const level = new Array(n + 1), it = new Array(n + 1);
+    const bfs = () => {
+      level.fill(-1); level[zone] = 0; const q = [zone];
+      for (let k = 0; k < q.length; k++) for (const id of g[q[k]])
+        if (arcs[id].cap > 1e-9 && level[arcs[id].to] < 0) { level[arcs[id].to] = level[q[k]] + 1; q.push(arcs[id].to); }
+      return level[T] >= 0;
+    };
+    const dfs = (u, f) => {
+      if (u === T) return f;
+      for (; it[u] < g[u].length; it[u]++) {
+        const id = g[u][it[u]], a = arcs[id];
+        if (a.cap > 1e-9 && level[a.to] === level[u] + 1) {
+          const d = dfs(a.to, Math.min(f, a.cap));
+          if (d > 1e-9) { a.cap -= d; arcs[id ^ 1].cap += d; return d; }
+        }
+      }
+      return 0;
+    };
+    let total = 0;
+    while (bfs()) { it.fill(0); let f; while ((f = dfs(zone, 1e18))) total += f; }
+    return total;
+  }
+
+  // ---------- advisor.cpp ----------
+  function zoneStats(plan) {
+    const z = new Map();
+    const get = (k) => { if (!z.has(k)) z.set(k, { people: 0, cars: 0, emsPeople: 0, stranded: 0, carsDone: -1, emsDone: -1, waitSum: 0, waitCars: 0 }); return z.get(k); };
+    for (const c of plan.committed) {
+      if (!c.legs.length) continue;
+      const s = get(c.origin);
+      s.people += c.people; s.cars += c.vehicles; s.carsDone = Math.max(s.carsDone, c.arrival);
+      s.waitSum += c.vehicles * (c.legs[0].enter - c.start); s.waitCars += c.vehicles;
+    }
+    for (const c of plan.stranded) { const s = get(c.origin); s.people += c.people; s.cars += c.vehicles; s.stranded += c.people; }
+    for (const t of plan.emsTrips) {
+      const s = get(t.zone); s.people += t.people; s.emsPeople += t.people;
+      if (t.shelter >= 0) s.emsDone = Math.max(s.emsDone, t.arrival); else s.stranded += t.people;
+    }
+    for (const r of plan.emsLeft) { const s = get(r.node); s.people += r.people; s.emsPeople += r.people; s.stranded += r.people; }
+    return new Map([...z.entries()].sort((a, b) => a[0] - b[0]));
+  }
+  function twoWayMinutesAt(sc, p, node) {
+    let minutes = 0;
+    sc.roads.forEach((r, i) => {
+      if (r.a !== node && r.b !== node) return;
+      const a = 2 * i, b = a + 1, len = Math.max(p.usage[a].length, p.usage[b].length);
+      for (let t = 0; t < len; t++) if (p.used(a, t) > 0 && p.used(b, t) > 0) minutes++;
+    });
+    return minutes;
+  }
+  function adviseZones(sc, opt, planner, plan) {
+    const n = sc.nodes.length, AFTER = Math.floor(INF / 2);
+    const factor0 = sc.roads.map((r) => r.initialFactor), factorEnd = sc.roads.map((_, i) => planner.factorAt(i, AFTER));
+    const open0 = sc.closed.map((c) => !c), openEnd = sc.nodes.map((_, i) => planner.shelterOpenAt(i, AFTER));
+    const exitRoads = (node, factor) => sc.roads.filter((r, i) => (r.a === node || r.b === node) && factor[i] > 0).map((r) => r.id).join(", ") || "none";
+    const stats = zoneStats(plan);
+    let latest = -1, secondLatest = -1;
+    for (const s of stats.values()) {
+      const done = Math.max(s.carsDone, s.emsDone);
+      if (done > latest) { secondLatest = latest; latest = done; } else if (done > secondLatest) secondLatest = done;
+    }
+    const out = [];
+    for (const [node, s] of stats) {
+      const a = { node, people: s.people, cars: s.cars, emsPeople: s.emsPeople, stranded: s.stranded,
+        exits: Math.round(zoneExitFlow(sc, factor0, open0, node, true)), exitsAfter: Math.round(zoneExitFlow(sc, factorEnd, openEnd, node, true)),
+        soloFlowVehHr: zoneExitFlow(sc, factor0, open0, node, false), carsDoneMin: s.carsDone, emsDoneMin: s.emsDone,
+        meanCarWaitMin: s.waitCars > 0 ? s.waitSum / s.waitCars : 0, twoWayMinutes: twoWayMinutesAt(sc, planner, node),
+        risk: "", reasons: [], actions: [], stationVans: 0, whatIfCompletionMin: -1, whatIfEmsDoneMin: -1, whatIfTwoWayMinutes: -1, whatIfStranded: -1 };
+      const done = Math.max(s.carsDone, s.emsDone);
+      const critical = plan.completionMin > 0 && done >= 0.9 * plan.completionMin;
+      const fewestExits = Math.min(a.exits, a.exitsAfter);
+      const clearance = a.soloFlowVehHr > 0 ? (60 * a.cars) / a.soloFlowVehHr : 0;
+      const name = sc.nodes[node], exits = exitRoads(node, a.exitsAfter < a.exits ? factorEnd : factor0);
+      if (s.stranded > 0) a.reasons.push(`${s.stranded} people could not be evacuated`);
+      if (fewestExits === 0) a.reasons.push("no open road to any open shelter");
+      else if (fewestExits === 1) a.reasons.push(`only one independent exit route (roads out of ${name}: ${exits})`);
+      else if (fewestExits === 2) a.reasons.push("only two independent exit routes");
+      if (fewestExits < a.exits) a.reasons.push(`events cut its exit routes from ${a.exits} to ${a.exitsAfter}`);
+      if (critical) a.reasons.push(`its last resident is safe at min ${done}, near the end of the whole plan (min ${plan.completionMin})${s.emsDone >= s.carsDone ? ", waiting on EMS" : ""}`);
+      if (a.meanCarWaitMin >= 10) a.reasons.push(`cars wait ${Math.round(a.meanCarWaitMin)} min on average for road space`);
+      if (clearance > 30) a.reasons.push(`its roads alone need ${Math.round(clearance)} min to clear its ${a.cars} cars`);
+      const high = s.stranded > 0 || fewestExits <= 1 || critical;
+      const medium = fewestExits === 2 || a.meanCarWaitMin >= 10 || clearance > 30;
+      a.risk = high ? "HIGH" : medium ? "MEDIUM" : "LOW";
+      if ((high || medium) && s.emsPeople > 0 && fewestExits > 0) {
+        a.stationVans = Math.max(1, sc.emsPerShelter);
+        const alt = { ...sc, emsStationed: sc.emsStationed.slice() };
+        alt.emsStationed[node] += a.stationVans;
+        const p2 = new Planner(alt, opt), r2 = p2.run(), s2 = zoneStats(r2).get(node);
+        a.whatIfCompletionMin = r2.completionMin;
+        a.whatIfEmsDoneMin = s2 ? s2.emsDone : -1;
+        a.whatIfTwoWayMinutes = twoWayMinutesAt(alt, p2, node);
+        a.whatIfStranded = s2 ? s2.stranded : 0;
+      }
+      if (fewestExits === 0) {
+        a.actions.push(`Order an early evacuation while roads are still open; pre-position EMS, supplies and a temporary shelter in ${name} in case it is cut off.`);
+        a.actions.push(`Long term: build an all-weather access road from ${name} to the nearest safe shelter.`);
+      }
+      if (a.stationVans > 0) {
+        const helps = a.whatIfCompletionMin < plan.completionMin || (a.whatIfEmsDoneMin >= 0 && a.whatIfEmsDoneMin < s.emsDone);
+        if (helps) {
+          let msg = `Station ${a.stationVans} EMS vans in ${name} before an emergency: whole evacuation ${plan.completionMin} -> ${a.whatIfCompletionMin} min, ${name}'s EMS done ${s.emsDone} -> ${a.whatIfEmsDoneMin} min`;
+          if (a.whatIfTwoWayMinutes < a.twoWayMinutes)
+            msg += `; two-way minutes on its roads ${a.twoWayMinutes} -> ${a.whatIfTwoWayMinutes} (vans already inside don't drive in against outbound traffic)`;
+          a.actions.push(msg + ".");
+        } else a.actions.push(`Stationing ${a.stationVans} EMS vans in ${name} was tested and does not shorten the plan; the limit is elsewhere.`);
+      }
+      if (fewestExits === 1) {
+        a.actions.push(`During an emergency run ${exits} one-way outbound (100% capacity), with EMS already inside ${name} so nothing needs to drive in.`);
+        a.actions.push(`Long term: add a second access road out of ${name}.`);
+      }
+      if (critical && done === latest && secondLatest >= 0 && latest - secondLatest >= 5)
+        a.actions.push(`Issue ${name}'s evacuation order early: it finishes ${latest - secondLatest} min after the next-slowest zone, so a head start of about that much takes it off the critical path.`);
+      if (a.meanCarWaitMin >= 10) a.actions.push(`Phase departures from ${name} (staggered orders by street) so cars don't queue at the exits.`);
+      if (clearance > 30) a.actions.push(`Long term: widen or add lanes on ${exits}.`);
+      if (!a.actions.length) a.actions.push("No action needed under this scenario.");
+      out.push(a);
+    }
+    const rank = (r) => (r === "HIGH" ? 0 : r === "MEDIUM" ? 1 : 2);
+    out.sort((x, y) => rank(x.risk) - rank(y.risk) || Math.max(y.carsDoneMin, y.emsDoneMin) - Math.max(x.carsDoneMin, x.emsDoneMin));
+    return out;
   }
 
   // ---------- main.cpp + report.cpp ----------
@@ -1167,14 +1468,16 @@ const Engine = (() => {
     const plan = {
       source: "browser", scenario: sc.name, occupancy: sc.occupancy, carAccess: sc.carAccess,
       ems: { perShelter: sc.emsPerShelter, capacity: sc.emsCapacity, loadMin: sc.emsLoadMin },
+      tents: { carShare: sc.tentCarShare, capacity: sc.tentCapacity, total: res.totalTents, cars: res.totalCars },
       options: { foresight: planner.opt.foresight, bpr: planner.opt.bpr },
-      nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], population: sc.population[i],
-        closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i] })),
+      nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], tents: res.shelterTents[i],
+        population: sc.population[i], closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i],
+        ...(Number.isNaN(sc.longitude[i]) || Number.isNaN(sc.latitude[i]) ? {} : { lon: sc.longitude[i], lat: sc.latitude[i] }) })),
       roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin,
         schedule: planner.sched[i].map((s) => [...s]) })),
       events: res.events,
       convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
-        people: c.people, arrival: c.arrival, legs: c.legs.map(legArr) })),
+        people: c.people, tents: c.tents, arrival: c.arrival, legs: c.legs.map(legArr) })),
       stranded: res.stranded.map((c) => ({ node: c.node, origin: c.origin, people: c.people })),
       emsVehicles: res.emsVehicles.map((v) => ({ home: v.home, number: v.number })),
       emsTrips: res.emsTrips.map((t) => ({ vehicle: t.vehicle, zone: t.zone, people: t.people, start: t.start,
@@ -1185,7 +1488,12 @@ const Engine = (() => {
       emsCompletionMin: res.emsCompletionMin, lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr,
       cutRoads: before.cutRoads, bounds: before, idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
     };
-    plan.reportText = report(sc, planner, res, before, after);
+    const advice = adviseZones(sc, planner.opt, planner, res);
+    plan.advice = advice.map((a) => ({ node: a.node, risk: a.risk, people: a.people, cars: a.cars, emsPeople: a.emsPeople,
+      stranded: a.stranded, exits: a.exits, exitsAfter: a.exitsAfter, carsDoneMin: a.carsDoneMin, emsDoneMin: a.emsDoneMin,
+      twoWayMinutes: a.twoWayMinutes, stationVans: a.stationVans, whatIfCompletionMin: a.whatIfCompletionMin,
+      whatIfEmsDoneMin: a.whatIfEmsDoneMin, whatIfTwoWayMinutes: a.whatIfTwoWayMinutes, reasons: a.reasons, actions: a.actions }));
+    plan.reportText = report(sc, planner, res, before, after, advice);
     return plan;
   }
 
@@ -1196,7 +1504,7 @@ const Engine = (() => {
     return (r / k).toFixed(d);
   }
 
-  function report(sc, planner, plan, before, after) {
+  function report(sc, planner, plan, before, after, advice) {
     const n = sc.nodes.length, opt = planner.opt, RULE = "=".repeat(50);
     const pct = (x) => fixed(100 * x, 1) + "%";
     const range = (a, b) => (a === b ? `${a}` : `${a}-${b}`);
@@ -1239,14 +1547,17 @@ const Engine = (() => {
     const countClosed = (legs) => legs.forEach((l) => { if (planner.factorAt(l.road, l.enter) <= 0) closedViol++; });
     plan.committed.forEach((c) => countClosed(c.legs));
     plan.emsTrips.forEach((t) => { countClosed(t.inbound); countClosed(t.outbound); });
-    const shelterOver = plan.shelterUsed.some((u, i) => u > sc.capacity[i]);
+    const places = (i) => sc.capacity[i] + plan.shelterTents[i] * sc.tentCapacity;
+    const shelterOver = plan.shelterUsed.some((u, i) => u > places(i));
 
     const L = [];
     L.push(RULE, "DEC 2026 EVACUATION ROUTING REPORT", RULE, `SCENARIO: ${sc.name}`);
     L.push(`PLANNING MODE: ${opt.foresight ? "Foresight (all events known in advance)" : "Reactive (events handled when they occur, unstarted trips re-planned)"}`);
-    L.push(`VEHICLE OCCUPANCY: ${sc.occupancy} people/vehicle`);
+    L.push(`CAR OCCUPANCY: ${sc.occupancy} people/car (riders coordinate through the alert app)${sc.fileOccupancy > 0 && Math.abs(sc.fileOccupancy - sc.occupancy) > 1e-9 ? `; file listed ${sc.fileOccupancy}` : ""}`);
     L.push(`CAR ACCESS: ${Math.round(sc.carAccess * 100)}% drive themselves; ${emsNeeded} people wait for EMS`);
-    L.push(`EMS FLEET: ${plan.emsVehicles.length} vans (${sc.emsPerShelter} per open shelter), ${sc.emsCapacity} seats each, ${sc.emsLoadMin} min to load`);
+    L.push(`TENTS: ${plan.totalTents} of ${plan.totalCars} cars carry a ${sc.tentCapacity}-person tent (${Math.round(sc.tentCarShare * 100)}%), adding up to ${plan.totalTents * sc.tentCapacity} shelter places`);
+    const stationed = sc.emsStationed.reduce((a, b) => a + b, 0);
+    L.push(`EMS FLEET: ${plan.emsVehicles.length} vans (${sc.emsPerShelter} per open shelter${stationed > 0 ? `, ${stationed} stationed in zones` : ""}), ${sc.emsCapacity} seats each, ${sc.emsLoadMin} min to load`);
     L.push(`STATUS: ${remaining === 0 ? "Completed Successful" : `Partial - ${remaining} people could not be evacuated`}`);
     L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (cars done at min ${plan.carCompletionMin}, EMS done at min ${plan.emsCompletionMin})`);
     if (sc.idealTimeMin >= 0)
@@ -1259,9 +1570,9 @@ const Engine = (() => {
     for (const c of plan.committed) {
       const route = routeOf(c.origin, c.legs);
       const key = `${String(c.origin).padStart(6, "0")}|${String(c.shelter).padStart(6, "0")}|${route}`;
-      if (!groups.has(key)) groups.set(key, { origin: c.origin, shelter: c.shelter, route, vehicles: 0, people: 0, d0: 1e9, d1: -1, a0: 1e9, a1: -1, inPlace: false });
+      if (!groups.has(key)) groups.set(key, { origin: c.origin, shelter: c.shelter, route, vehicles: 0, people: 0, tents: 0, d0: 1e9, d1: -1, a0: 1e9, a1: -1, inPlace: false });
       const g = groups.get(key);
-      g.vehicles += c.vehicles; g.people += c.people; g.inPlace = c.legs.length === 0;
+      g.vehicles += c.vehicles; g.people += c.people; g.tents += c.tents; g.inPlace = c.legs.length === 0;
       const dep = c.legs.length ? c.legs[0].enter : c.arrival;
       g.d0 = Math.min(g.d0, dep); g.d1 = Math.max(g.d1, dep); g.a0 = Math.min(g.a0, c.arrival); g.a1 = Math.max(g.a1, c.arrival);
     }
@@ -1269,8 +1580,9 @@ const Engine = (() => {
     for (const k of keys) {
       const g = groups.get(k);
       const head = `- Node ${sc.nodes[g.origin]} (${zoneTotal[g.origin]} pop) -> Shelter ${sc.nodes[g.shelter]}`;
-      L.push(g.inPlace ? `${head} (already at shelter: ${g.people} people shelter in place)`
-        : `${head} via Route ${g.route} (${g.vehicles} vehicles, ${g.people} people, depart min ${range(g.d0, g.d1)}, arrive min ${range(g.a0, g.a1)})`);
+      const tents = g.tents > 0 ? `, ${g.tents} tents` : "";
+      L.push(g.inPlace ? `${head} (already at shelter: ${g.people} people shelter in place${tents})`
+        : `${head} via Route ${g.route} (${g.vehicles} cars, ${g.people} people, ${g.tents > 0 ? `${g.tents} tents, ` : ""}depart min ${range(g.d0, g.d1)}, arrive min ${range(g.a0, g.a1)})`);
     }
     if (!keys.length) L.push("- None");
     L.push("");
@@ -1309,7 +1621,8 @@ const Engine = (() => {
       L.push(`    ${s.name.padEnd(8)}${String(s.vehicles).padStart(6)} veh   peak ${pct(s.peak).padStart(6)} (min ${s.peakStart}-${s.peakStart + 59})   two-way ${s.twoWay} min`);
     for (let i = 0; i < n; i++) {
       if (!sc.isShelter[i]) continue;
-      L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${sc.capacity[i]}${sc.capacity[i] > 0 ? ` (${pct(plan.shelterUsed[i] / sc.capacity[i])})` : ""}${sc.closed[i] ? " [closed]" : ""}`);
+      const p = places(i);
+      L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${p}${p > 0 ? ` (${pct(plan.shelterUsed[i] / p)})` : ""}${plan.shelterTents[i] > 0 ? ` = ${sc.capacity[i]} beds + ${plan.shelterTents[i]} tents x ${sc.tentCapacity}` : ""}${sc.closed[i] ? " [closed]" : ""}`);
     }
     L.push(`- Shelter capacities respected: ${shelterOver ? "NO" : "Yes"}`, "");
     L.push("CRITICAL / OVERLOADED ROADS:");
@@ -1324,7 +1637,7 @@ const Engine = (() => {
     if (sc.events.length) L.push(`- Network bottleneck after all events: ${cut(after)} -> max ${Math.round(after.maxFlowVehHr)} veh/hr into shelters`);
     L.push("", `REMAINING UNEVACUATED: ${remaining} people`);
     let room = 0;
-    for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, sc.capacity[i] - plan.shelterUsed[i]);
+    for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, places(i) - plan.shelterUsed[i]);
     const reason = (node) => room === 0 ? "no shelter space remains"
       : after.unreachable.includes(node) ? "no open road connects this node to an open shelter" : "no shelter with space is reachable in time";
     const leftCars = new Map();
@@ -1334,8 +1647,28 @@ const Engine = (() => {
       if (emsWaiting[i] > 0) L.push(`- ${emsWaiting[i]} people waiting for EMS at ${sc.nodes[i]}: ${plan.emsVehicles.length ? reason(i) : "no EMS vans available"}`);
     for (const t of plan.emsTrips)
       if (t.shelter < 0) L.push(`- ${t.people} people aboard van ${vanName(plan.emsVehicles[t.vehicle])} at ${sc.nodes[t.node]}: no shelter with room is reachable`);
+    L.push("", "PREVENTATIVE MEASURES (vulnerable zones and actions to take before the next emergency):");
+    for (const a of advice) {
+      const name = sc.nodes[a.node];
+      let line = `- Zone ${name} [${a.risk}]: ${a.people} people (${a.cars} cars, ${a.emsPeople} need EMS); ${a.exits} independent exit route(s)`;
+      if (a.exitsAfter !== a.exits) line += ` (${a.exitsAfter} after events)`;
+      line += "; ";
+      if (a.carsDoneMin >= 0) line += `last car safe at min ${a.carsDoneMin}`;
+      if (a.carsDoneMin >= 0 && a.emsDoneMin >= 0) line += ", ";
+      if (a.emsDoneMin >= 0) line += `last EMS drop-off at min ${a.emsDoneMin}`;
+      if (a.carsDoneMin < 0 && a.emsDoneMin < 0) line += "nobody reached safety";
+      L.push(line);
+      if (a.reasons.length) L.push(`    Why: ${a.reasons.join("; ")}`);
+      for (const act of a.actions) L.push(`    -> ${act}`);
+    }
+    if (!advice.length) L.push("- No zones to assess");
     L.push("", "MODEL ASSUMPTIONS:");
-    L.push(`- ${Math.round(sc.carAccess * 100)}% of residents leave by car at ${sc.occupancy} people/vehicle; the rest (rounded up per zone) wait for EMS.`);
+    L.push("- Everyone is alerted at t=0 by phone and reports their situation in the app; riders and drivers");
+    L.push(`  with spare seats are matched, so every car leaves full at ${sc.occupancy} people.`);
+    L.push(`- ${Math.round(sc.carAccess * 100)}% of residents leave by car; the rest (rounded up per zone) have`);
+    L.push("  no ride and wait for EMS.");
+    L.push(`- ${Math.round(sc.tentCarShare * 100)}% of cars (rounded down overall, split across zones) carry a ${sc.tentCapacity}-person tent, pitched at the`);
+    L.push(`  shelter the car reaches; it adds ${sc.tentCapacity} places there. EMS passengers bring no tents.`);
     L.push(`- EMS vans (${sc.emsPerShelter} per shelter open at the start, ${sc.emsCapacity} seats) take ${sc.emsLoadMin} min to load and are planned before cars, so they get road capacity first.`);
     L.push("- Each EMS dispatch sends the van free soonest to the waiting group it can reach first.");
     L.push("- All roads are two-way. In any minute a road used in one direction gives it 100% of capacity;");
@@ -1343,7 +1676,7 @@ const Engine = (() => {
     L.push("- Capacity (veh/hr x condition factor) is spread evenly over each hour in 1-minute slots.");
     L.push(`- Travel time is the listed free-flow time${opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load." : "; capacity limits are enforced by holding vehicles until road space is free."}`);
     L.push("- Residents already at an open shelter node shelter in place, up to its capacity.");
-    L.push("- Shelters can be filled to 100% of their listed capacity.");
+    L.push("- Shelters can be filled to 100% of their beds plus tent places; tent space at a shelter is unlimited.");
     L.push("- Vehicles already on a road when it closes may finish that road; loaded EMS vans are re-routed.");
     L.push("- A closing shelter keeps the people already inside and those on their final road.", "");
     if (sc.warnings.length) { L.push("INPUT NOTES:"); sc.warnings.forEach((w) => L.push(`- ${w}`)); L.push(""); }
@@ -1399,6 +1732,388 @@ C-D, 5, 600, 7, Closed
 B-E, 4, 300, 6, Normal
 D-F, 4, 350, 6, Normal
 E-F, 3, 500, 5, Normal`,
+  "Town generator sample (input.txt)": `Nearby towns and communities for input longitude -64.51882, latitude 44.37856:
+Source: OpenStreetMap contributors (openstreetmap.org)
+
+1. Bridgewater (town)
+   Longitude: -64.5193946
+   Latitude: 44.3774134
+   Shelter capacity: 446 people
+   Status: Evacuation
+
+2. Huckleberry Point (locality)
+   Longitude: -64.4950619
+   Latitude: 44.3697465
+   Shelter capacity: 1277 people
+   Status: Safe
+
+3. High Head (locality)
+   Longitude: -64.4926524
+   Latitude: 44.3681005
+   Shelter capacity: 1067 people
+   Status: Safe
+
+4. Marsh Point (locality)
+   Longitude: -64.4864292
+   Latitude: 44.3682499
+   Shelter capacity: 1654 people
+   Status: Evacuation
+
+5. Cookville (village)
+   Longitude: -64.5364382
+   Latitude: 44.4006749
+   Shelter capacity: 824 people
+   Status: Evacuation
+
+6. Wileville (village)
+   Longitude: -64.5549776
+   Latitude: 44.3717233
+   Shelter capacity: 1679 people
+   Status: Safe
+
+7. Oak Hill (village)
+   Longitude: -64.488891
+   Latitude: 44.3984156
+   Shelter capacity: 756 people
+   Status: Evacuation
+
+8. Weagle Point (locality)
+   Longitude: -64.4775502
+   Latitude: 44.369146
+   Shelter capacity: 331 people
+   Status: Safe
+
+9. Dayspring (village)
+   Longitude: -64.4718806
+   Latitude: 44.3783816
+   Shelter capacity: 1145 people
+   Status: Safe
+
+10. Hebbville (village)
+   Longitude: -64.5453646
+   Latitude: 44.3459493
+   Shelter capacity: 243 people
+   Status: Safe
+
+Pairwise distances between towns:
+Driving distance and estimated time use OSRM and OpenStreetMap road data.
+Average speed is driving distance divided by estimated route time; it is not a posted speed limit.
+Vehicle access type is randomly assigned for simulation and may not match the actual route.
+
+Bridgewater to Huckleberry Point
+   Straight-line: 2.1 km
+   Driving route: 2,699 m (2.70 km)
+   Estimated travel time: 3 min
+   Average speed: 48.4 km/h
+   Random vehicle access type: Side road
+
+Bridgewater to High Head
+   Straight-line: 2.4 km
+   Driving route: 2,817 m (2.82 km)
+   Estimated travel time: 4 min
+   Average speed: 44.4 km/h
+   Random vehicle access type: Side road
+
+Bridgewater to Marsh Point
+   Straight-line: 2.8 km
+   Driving route: 3,415 m (3.42 km)
+   Estimated travel time: 5 min
+   Average speed: 42.1 km/h
+   Random vehicle access type: Side road
+
+Bridgewater to Cookville
+   Straight-line: 2.9 km
+   Driving route: 3,814 m (3.81 km)
+   Estimated travel time: 5 min
+   Average speed: 46.6 km/h
+   Random vehicle access type: Trail
+
+Bridgewater to Wileville
+   Straight-line: 2.9 km
+   Driving route: 3,447 m (3.45 km)
+   Estimated travel time: 6 min
+   Average speed: 36.6 km/h
+   Random vehicle access type: Side road
+
+Bridgewater to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 4,168 m (4.17 km)
+   Estimated travel time: 5 min
+   Average speed: 47.1 km/h
+   Random vehicle access type: Highway
+
+Bridgewater to Weagle Point
+   Straight-line: 3.5 km
+   Driving route: 4,348 m (4.35 km)
+   Estimated travel time: 6 min
+   Average speed: 42.1 km/h
+   Random vehicle access type: Highway
+
+Bridgewater to Dayspring
+   Straight-line: 3.8 km
+   Driving route: 6,135 m (6.13 km)
+   Estimated travel time: 8 min
+   Average speed: 47.1 km/h
+   Random vehicle access type: Trail
+
+Bridgewater to Hebbville
+   Straight-line: 4.1 km
+   Driving route: 5,138 m (5.14 km)
+   Estimated travel time: 6 min
+   Average speed: 49.8 km/h
+   Random vehicle access type: Side road
+
+Huckleberry Point to High Head
+   Straight-line: 0.3 km
+   Driving route: 4,758 m (4.76 km)
+   Estimated travel time: 5 min
+   Average speed: 54.9 km/h
+   Random vehicle access type: Trail
+
+Huckleberry Point to Marsh Point
+   Straight-line: 0.7 km
+   Driving route: 716 m (0.72 km)
+   Estimated travel time: 2 min
+   Average speed: 28.2 km/h
+   Random vehicle access type: Trail
+
+Huckleberry Point to Cookville
+   Straight-line: 4.8 km
+   Driving route: 5,381 m (5.38 km)
+   Estimated travel time: 6 min
+   Average speed: 55.5 km/h
+   Random vehicle access type: Side road
+
+Huckleberry Point to Wileville
+   Straight-line: 4.8 km
+   Driving route: 5,753 m (5.75 km)
+   Estimated travel time: 7 min
+   Average speed: 48.0 km/h
+   Random vehicle access type: Highway
+
+Huckleberry Point to Oak Hill
+   Straight-line: 3.2 km
+   Driving route: 5,734 m (5.73 km)
+   Estimated travel time: 6 min
+   Average speed: 55.3 km/h
+   Random vehicle access type: Highway
+
+Huckleberry Point to Weagle Point
+   Straight-line: 1.4 km
+   Driving route: 6,289 m (6.29 km)
+   Estimated travel time: 8 min
+   Average speed: 49.7 km/h
+   Random vehicle access type: Highway
+
+Huckleberry Point to Dayspring
+   Straight-line: 2.1 km
+   Driving route: 3,436 m (3.44 km)
+   Estimated travel time: 4 min
+   Average speed: 46.1 km/h
+   Random vehicle access type: Highway
+
+Huckleberry Point to Hebbville
+   Straight-line: 4.8 km
+   Driving route: 7,307 m (7.31 km)
+   Estimated travel time: 8 min
+   Average speed: 56.7 km/h
+   Random vehicle access type: Side road
+
+High Head to Marsh Point
+   Straight-line: 0.5 km
+   Driving route: 5,474 m (5.47 km)
+   Estimated travel time: 7 min
+   Average speed: 49.6 km/h
+   Random vehicle access type: Highway
+
+High Head to Cookville
+   Straight-line: 5.0 km
+   Driving route: 6,154 m (6.15 km)
+   Estimated travel time: 7 min
+   Average speed: 52.9 km/h
+   Random vehicle access type: Trail
+
+High Head to Wileville
+   Straight-line: 5.0 km
+   Driving route: 5,992 m (5.99 km)
+   Estimated travel time: 8 min
+   Average speed: 46.2 km/h
+   Random vehicle access type: Highway
+
+High Head to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 6,508 m (6.51 km)
+   Estimated travel time: 7 min
+   Average speed: 52.9 km/h
+   Random vehicle access type: Highway
+
+High Head to Weagle Point
+   Straight-line: 1.2 km
+   Driving route: 1,531 m (1.53 km)
+   Estimated travel time: 2 min
+   Average speed: 38.4 km/h
+   Random vehicle access type: Highway
+
+High Head to Dayspring
+   Straight-line: 2.0 km
+   Driving route: 8,194 m (8.19 km)
+   Estimated travel time: 10 min
+   Average speed: 51.4 km/h
+   Random vehicle access type: Trail
+
+High Head to Hebbville
+   Straight-line: 4.9 km
+   Driving route: 7,005 m (7.01 km)
+   Estimated travel time: 8 min
+   Average speed: 56.0 km/h
+   Random vehicle access type: Highway
+
+Marsh Point to Cookville
+   Straight-line: 5.4 km
+   Driving route: 6,097 m (6.10 km)
+   Estimated travel time: 7 min
+   Average speed: 49.4 km/h
+   Random vehicle access type: Side road
+
+Marsh Point to Wileville
+   Straight-line: 5.5 km
+   Driving route: 6,469 m (6.47 km)
+   Estimated travel time: 9 min
+   Average speed: 44.3 km/h
+   Random vehicle access type: Highway
+
+Marsh Point to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 6,451 m (6.45 km)
+   Estimated travel time: 8 min
+   Average speed: 49.6 km/h
+   Random vehicle access type: Highway
+
+Marsh Point to Weagle Point
+   Straight-line: 0.7 km
+   Driving route: 7,006 m (7.01 km)
+   Estimated travel time: 9 min
+   Average speed: 45.8 km/h
+   Random vehicle access type: Side road
+
+Marsh Point to Dayspring
+   Straight-line: 1.6 km
+   Driving route: 3,261 m (3.26 km)
+   Estimated travel time: 5 min
+   Average speed: 37.8 km/h
+   Random vehicle access type: Trail
+
+Marsh Point to Hebbville
+   Straight-line: 5.3 km
+   Driving route: 8,023 m (8.02 km)
+   Estimated travel time: 9 min
+   Average speed: 51.7 km/h
+   Random vehicle access type: Trail
+
+Cookville to Wileville
+   Straight-line: 3.5 km
+   Driving route: 5,024 m (5.02 km)
+   Estimated travel time: 5 min
+   Average speed: 56.9 km/h
+   Random vehicle access type: Highway
+
+Cookville to Oak Hill
+   Straight-line: 3.8 km
+   Driving route: 5,541 m (5.54 km)
+   Estimated travel time: 6 min
+   Average speed: 54.8 km/h
+   Random vehicle access type: Trail
+
+Cookville to Weagle Point
+   Straight-line: 5.8 km
+   Driving route: 7,713 m (7.71 km)
+   Estimated travel time: 9 min
+   Average speed: 49.1 km/h
+   Random vehicle access type: Highway
+
+Cookville to Dayspring
+   Straight-line: 5.7 km
+   Driving route: 8,999 m (9.00 km)
+   Estimated travel time: 10 min
+   Average speed: 52.3 km/h
+   Random vehicle access type: Trail
+
+Cookville to Hebbville
+   Straight-line: 6.1 km
+   Driving route: 8,730 m (8.73 km)
+   Estimated travel time: 10 min
+   Average speed: 54.7 km/h
+   Random vehicle access type: Trail
+
+Wileville to Oak Hill
+   Straight-line: 6.0 km
+   Driving route: 6,747 m (6.75 km)
+   Estimated travel time: 8 min
+   Average speed: 47.8 km/h
+   Random vehicle access type: Trail
+
+Wileville to Weagle Point
+   Straight-line: 6.2 km
+   Driving route: 7,740 m (7.74 km)
+   Estimated travel time: 10 min
+   Average speed: 45.9 km/h
+   Random vehicle access type: Trail
+
+Wileville to Dayspring
+   Straight-line: 6.6 km
+   Driving route: 9,165 m (9.17 km)
+   Estimated travel time: 12 min
+   Average speed: 47.7 km/h
+   Random vehicle access type: Side road
+
+Wileville to Hebbville
+   Straight-line: 3.0 km
+   Driving route: 4,959 m (4.96 km)
+   Estimated travel time: 7 min
+   Average speed: 41.1 km/h
+   Random vehicle access type: Trail
+
+Oak Hill to Weagle Point
+   Straight-line: 3.4 km
+   Driving route: 8,057 m (8.06 km)
+   Estimated travel time: 10 min
+   Average speed: 49.0 km/h
+   Random vehicle access type: Side road
+
+Oak Hill to Dayspring
+   Straight-line: 2.6 km
+   Driving route: 4,775 m (4.77 km)
+   Estimated travel time: 10 min
+   Average speed: 29.3 km/h
+   Random vehicle access type: Trail
+
+Oak Hill to Hebbville
+   Straight-line: 7.4 km
+   Driving route: 9,075 m (9.07 km)
+   Estimated travel time: 10 min
+   Average speed: 54.4 km/h
+   Random vehicle access type: Side road
+
+Weagle Point to Dayspring
+   Straight-line: 1.1 km
+   Driving route: 9,725 m (9.73 km)
+   Estimated travel time: 12 min
+   Average speed: 48.9 km/h
+   Random vehicle access type: Highway
+
+Weagle Point to Hebbville
+   Straight-line: 6.0 km
+   Driving route: 8,536 m (8.54 km)
+   Estimated travel time: 10 min
+   Average speed: 51.9 km/h
+   Random vehicle access type: Side road
+
+Dayspring to Hebbville
+   Straight-line: 6.9 km
+   Driving route: 10,743 m (10.74 km)
+   Estimated travel time: 12 min
+   Average speed: 53.1 km/h
+   Random vehicle access type: Side road`,
   "Stress test (closures, new residents)": `# Stress test: closed shelter, shelter closing mid-run, added residents, road upgrade
 NODES: 5
 LOCATIONS: A, B, C, D, E
@@ -1432,6 +2147,13 @@ let selectedStep = -1, stepTimer = null;
 // ---------- layout ----------
 function layoutNodes(p) {
   const n = p.nodes.length;
+  if (n && p.nodes.every((q) => Number.isFinite(q.lon) && Number.isFinite(q.lat))) {
+    const lat0 = p.nodes.reduce((s, q) => s + q.lat, 0) / n, k = Math.cos((lat0 * Math.PI) / 180);
+    const xs = p.nodes.map((q) => q.lon * k), ys = p.nodes.map((q) => -q.lat);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const span = Math.max(x1 - x0, y1 - y0) || 1;
+    return xs.map((x, i) => ({ x: 0.5 + (x - (x0 + x1) / 2) / span, y: 0.5 + (ys[i] - (y0 + y1) / 2) / span }));
+  }
   const P = p.nodes.map((_, i) => ({ x: Math.cos((2 * Math.PI * i) / n) * 0.5, y: Math.sin((2 * Math.PI * i) / n) * 0.5 }));
   const edges = p.roads.map((r) => [r.a, r.b]);
   const k = Math.sqrt(1 / Math.max(n, 1)) * 0.9;
@@ -1508,7 +2230,10 @@ function derive(p) {
   const colorOf = {};
   origins.forEach((o, i) => { colorOf[o] = css(ZONE_VARS[i % ZONE_VARS.length]); });
   const vanTrips = p.emsVehicles.map((_, v) => p.emsTrips.filter((tr) => tr.vehicle === v).sort((a, b) => a.start - b.start));
-  return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal, total, colorOf, vanTrips,
+  const riskOf = {};
+  for (const a of p.advice || []) riskOf[a.node] = a.risk;
+  const maxCap = Math.max(1, ...p.roads.map((r) => r.capacityVehHr));
+  return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal, total, colorOf, vanTrips, riskOf, maxCap,
     maxOnRoad: Math.max(1, ...onRoad) };
 }
 
@@ -1604,7 +2329,7 @@ function draw() {
       const u = utilization(view.ch(r, from), t);
       const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.lineWidth = 2 + (road.capacityVehHr / 600) * 3;
+      ctx.lineWidth = 1.5 + (road.capacityVehHr / view.maxCap) * 4;
       ctx.strokeStyle = f <= 0 ? bad : heat(u);
       ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [10, 4] : []);
       ctx.globalAlpha = f <= 0 ? 0.7 : 1;
@@ -1615,6 +2340,8 @@ function draw() {
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       ctx.lineWidth = 14; ctx.strokeStyle = accent; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
     }
+    // Dense maps: only label roads that are closed, reduced or highlighted (hover for the rest).
+    if (plan.roads.length > 15 && f >= 1 && !hiRoads.has(r)) return;
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const twoWay = view.used[2 * r][Math.floor(t)] > 0 && view.used[2 * r + 1][Math.floor(t)] > 0;
@@ -1627,10 +2354,11 @@ function draw() {
   // Car convoys
   const n = plan.nodes.length;
   const waiting = new Array(n).fill(0), arrivedAt = new Array(n).fill(0);
+  const tentsAt = new Array(n).fill(0);
   for (const c of plan.convoys) {
     const s = convoyState(c, t);
     if (s.kind === "wait") waiting[s.node] += c.people;
-    else if (s.kind === "arrived") arrivedAt[c.shelter] += c.people;
+    else if (s.kind === "arrived") { arrivedAt[c.shelter] += c.people; tentsAt[c.shelter] += c.tents || 0; }
     else if (s.kind === "move") {
       const q = legPoint(s.r, s.from, s.f);
       ctx.beginPath(); ctx.arc(q.x, q.y, 2.5 + Math.sqrt(c.vehicles) * 0.9, 0, Math.PI * 2);
@@ -1651,19 +2379,25 @@ function draw() {
     const p = px(i);
     const closed = node.closedFrom >= 0 && t >= node.closedFrom;
     if (node.shelter) {
-      const w = 54, h = 40;
+      const w = 64, h = 40;
       ctx.fillStyle = surface; ctx.strokeStyle = closed ? bad : ink; ctx.lineWidth = 2;
       roundRect(p.x - w / 2, p.y - h / 2, w, h, 7); ctx.fill(); ctx.stroke();
-      const frac = node.capacity > 0 ? Math.min(1, arrivedAt[i] / node.capacity) : 0;
+      const tentCap = plan.tents ? plan.tents.capacity : 0, places = node.capacity + tentsAt[i] * tentCap;
+      const frac = places > 0 ? Math.min(1, arrivedAt[i] / places) : 0;
       ctx.fillStyle = closed ? ink3 : css("--good"); ctx.globalAlpha = 0.35;
       ctx.fillRect(p.x - w / 2 + 2, p.y + h / 2 - 2 - (h - 4) * frac, w - 4, (h - 4) * frac); ctx.globalAlpha = 1;
       ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(node.name, p.x, p.y - 5);
       ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = ink3;
-      ctx.fillText(`${arrivedAt[i]}/${node.capacity}`, p.x, p.y + 10);
+      ctx.fillText(`${arrivedAt[i]}/${places}${tentsAt[i] ? ` ⛺${tentsAt[i]}` : ""}`, p.x, p.y + 10);
       ctx.fillStyle = closed ? bad : ink3; ctx.font = closed ? "600 10px system-ui" : "10px system-ui";
       ctx.fillText(closed ? "CLOSED" : "shelter", p.x, p.y - h / 2 - 8);
     } else {
+      const risk = view.riskOf[i];
+      if (risk === "HIGH" || risk === "MEDIUM") {
+        ctx.beginPath(); ctx.arc(p.x, p.y, 21, 0, Math.PI * 2);
+        ctx.setLineDash([4, 3]); ctx.lineWidth = 2.5; ctx.strokeStyle = risk === "HIGH" ? bad : warn; ctx.stroke(); ctx.setLineDash([]);
+      }
       ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
       ctx.fillStyle = surface; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = view.colorOf[i] || ink3; ctx.stroke();
@@ -1797,20 +2531,28 @@ function fillPanels() {
   }
   $("stepDetail").textContent = "Select a step to see why the planner made it.";
   $("reportText").textContent = plan.reportText || "This plan came from the C++ program; its report is the .txt file written next to plan.json.";
+  const adv = plan.advice || [];
+  $("advice").innerHTML = adv.length ? adv.map((a) => {
+    const done = [a.carsDoneMin >= 0 ? `last car safe min ${a.carsDoneMin}` : "", a.emsDoneMin >= 0 ? `last EMS drop-off min ${a.emsDoneMin}` : ""].filter(Boolean).join(" · ") || "nobody reached safety";
+    return `<div class="card advice-card"><h4>Zone ${esc(plan.nodes[a.node].name)}<span class="risk ${a.risk}">${a.risk}</span></h4>
+      <div class="metrics">${a.people} people · ${a.cars} cars · ${a.emsPeople} need EMS · ${a.exits} exit route(s)${a.exitsAfter !== a.exits ? ` → ${a.exitsAfter} after events` : ""} · ${done}</div>
+      ${a.reasons.length ? `<div class="metrics"><b>Why:</b> ${a.reasons.map(esc).join("; ")}</div>` : ""}
+      <ul>${a.actions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+  }).join("") : `<div class="card">Preventative analysis is produced by the in-browser planner and the C++ report. Run this scenario here to see it.</div>`;
 
   // Car groups, grouped like the report, then EMS runs per van.
   const groups = new Map();
   for (const c of plan.convoys) {
     const route = [plan.nodes[c.origin].name, ...c.legs.map((l) => plan.nodes[l[2]].name)].join("-");
     const key = `${c.origin}|${c.shelter}|${route}`;
-    const g = groups.get(key) || { origin: c.origin, shelter: c.shelter, route: c.legs.length ? route : "shelter in place", veh: 0, ppl: 0, d0: 1e9, a1: 0 };
-    g.veh += c.legs.length ? c.vehicles : 0; g.ppl += c.people;
+    const g = groups.get(key) || { origin: c.origin, shelter: c.shelter, route: c.legs.length ? route : "shelter in place", veh: 0, ppl: 0, tents: 0, d0: 1e9, a1: 0 };
+    g.veh += c.legs.length ? c.vehicles : 0; g.ppl += c.people; g.tents += c.tents || 0;
     g.d0 = Math.min(g.d0, c.legs.length ? c.legs[0][3] : c.arrival); g.a1 = Math.max(g.a1, c.arrival);
     groups.set(key, g);
   }
   const rows = [...groups.values()].sort((a, b) => a.origin - b.origin || b.ppl - a.ppl);
   let html = `<thead><tr><th>From</th><th>To shelter</th><th>Route</th><th class="num">Cars</th><th class="num">People</th><th class="num">First departs</th><th class="num">Last arrives</th></tr></thead><tbody>` +
-    rows.map((g) => `<tr><td><span style="color:${view.colorOf[g.origin]}">●</span> ${esc(plan.nodes[g.origin].name)}</td><td>${esc(plan.nodes[g.shelter].name)}</td><td>${esc(g.route)}</td><td class="num">${g.veh}</td><td class="num">${g.ppl}</td><td class="num">${g.d0}</td><td class="num">${g.a1}</td></tr>`).join("") +
+    rows.map((g) => `<tr><td><span style="color:${view.colorOf[g.origin]}">●</span> ${esc(plan.nodes[g.origin].name)}</td><td>${esc(plan.nodes[g.shelter].name)}</td><td>${esc(g.route)}</td><td class="num">${g.veh}${g.tents ? ` (⛺${g.tents})` : ""}</td><td class="num">${g.ppl}</td><td class="num">${g.d0}</td><td class="num">${g.a1}</td></tr>`).join("") +
     plan.stranded.map((s) => `<tr><td>${esc(plan.nodes[s.node].name)}</td><td colspan="3" style="color:var(--bad)">not reachable by car</td><td class="num">${s.people}</td><td></td><td></td></tr>`).join("");
   html += `<tr><th colspan="7">EMS runs (people without a car)</th></tr>`;
   plan.emsTrips.forEach((tr) => {
@@ -1868,7 +2610,7 @@ function runPlanner() {
   $("err").textContent = "";
   try {
     const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
-      "Stress test (closures, new residents)": "stress.txt" };
+      "Stress test (closures, new residents)": "stress.txt", "Town generator sample (input.txt)": "input.txt" };
     const p = Engine.solve($("scenarioText").value, names[$("preset").value] || "custom.txt",
       { foresight: $("optForesight").checked, bpr: $("optBpr").checked });
     setPlan(p);

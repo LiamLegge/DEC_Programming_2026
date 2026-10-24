@@ -156,7 +156,9 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
         }
         int drop = INT_MAX, base = INT_MAX, anyShelter = INT_MAX;
         for (int s = 0; s < n; ++s) {
-            if (s == src || dist[s] == INT_MAX || !sc.isShelter[s]) continue;
+            if (dist[s] == INT_MAX) continue;
+            if (sc.emsStationed[s] > 0) { base = std::min(base, dist[s]); anyShelter = std::min(anyShelter, dist[s]); }
+            if (s == src || !sc.isShelter[s]) continue;
             if (shelterOpen[s] && sc.shelterCapacity[s] > 0) drop = std::min(drop, dist[s]);
             if (!sc.shelterClosed[s] && sc.emsPerShelter > 0) base = std::min(base, dist[s]);
             anyShelter = std::min(anyShelter, dist[s]);
@@ -171,18 +173,36 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
         }
         if (needEms[src] > 0) {
             fa.emsBoundMin = std::max(fa.emsBoundMin, base + sc.emsLoadMin + drop);
-            // Every run starts at some shelter (vans only ever park at shelters).
+            // Every run starts at a shelter or a van station (where vans park).
             long long runs = (needEms[src] + sc.emsCapacity - 1) / sc.emsCapacity;
             emsVanMinutes += static_cast<double>(runs) * (anyShelter + sc.emsLoadMin + drop);
         }
     }
     int vans = 0;
-    for (int s = 0; s < n; ++s)
+    for (int s = 0; s < n; ++s) {
         if (sc.isShelter[s] && !sc.shelterClosed[s]) vans += sc.emsPerShelter;
+        vans += sc.emsStationed[s];
+    }
     fa.emsFleetBoundMin = vans > 0 ? emsVanMinutes / vans : 0;
 
     fa.flowBoundMin = fa.maxFlowVehHr > 0 ? 60.0 * fa.vehicles / fa.maxFlowVehHr : 0;
     fa.lowerBoundMin = std::max({fa.flowBoundMin, static_cast<double>(fa.travelBoundMin),
                                  static_cast<double>(fa.emsBoundMin), fa.emsFleetBoundMin});
     return fa;
+}
+
+double zoneExitFlow(const Scenario& sc, const std::vector<double>& roadFactor, const std::vector<bool>& shelterOpen,
+                    int zone, bool unitRoads) {
+    const int n = static_cast<int>(sc.nodes.size());
+    const int T = n;
+    Dinic d(n + 1);
+    for (size_t r = 0; r < sc.roads.size(); ++r) {
+        if (roadFactor[r] <= 0) continue;
+        double cap = unitRoads ? 1.0 : sc.roads[r].capacityVehHr * roadFactor[r];
+        d.addArc(sc.roads[r].a, sc.roads[r].b, cap, static_cast<int>(r));
+        d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
+    }
+    for (int i = 0; i < n; ++i)
+        if (i != zone && sc.isShelter[i] && shelterOpen[i] && sc.shelterCapacity[i] > 0) d.addArc(i, T, 1e12, -1);
+    return d.maxFlow(zone, T);
 }

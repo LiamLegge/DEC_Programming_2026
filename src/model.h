@@ -5,6 +5,7 @@
 // conditions while the evacuation is running.
 #pragma once
 
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -45,7 +46,9 @@ struct Scenario {
     std::vector<long long> shelterCapacity; // people
     std::vector<bool> shelterClosed;        // closed before the evacuation starts
     std::vector<long long> population;      // people at each node at t = 0
-    double occupancy = 2.5;                 // people per vehicle
+    // Residents coordinate rides through the alert app, so every car leaves full.
+    double occupancy = 6.0;                 // people per car (team assumption, CAR_OCCUPANCY)
+    double fileOccupancy = -1;              // VEHICLE_OCCUPANCY from the file, -1 if absent (reported only)
     int idealTimeMin = -1;                  // target completion time, -1 if not given
     long long declaredTotal = -1;           // EVACUATION_POPULATION, -1 if not given
 
@@ -55,6 +58,13 @@ struct Scenario {
     int emsPerShelter = 2;                  // EMS vans based at each open shelter
     int emsCapacity = 10;                   // passengers per EMS van
     int emsLoadMin = 5;                     // minutes to load a van at a pickup
+
+    // Some cars carry a tent, so the shelter they reach needs fewer beds.
+    double tentCarShare = 0.10;             // share of cars carrying a tent
+    int tentCapacity = 4;                   // people each tent sleeps (owner included)
+
+    std::vector<double> longitude, latitude; // NaN when the input gives no coordinates
+    std::vector<int> emsStationed;          // extra EMS vans based at a node (EMS_STATIONED)
 
     // People in a group of `people` who need an EMS pickup (rounded up, so
     // nobody who needs help is counted as having a car).
@@ -81,6 +91,9 @@ struct Scenario {
         shelterCapacity.push_back(0);
         shelterClosed.push_back(false);
         population.push_back(0);
+        longitude.push_back(std::nan(""));
+        latitude.push_back(std::nan(""));
+        emsStationed.push_back(0);
         return id;
     }
 

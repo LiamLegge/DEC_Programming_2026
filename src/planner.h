@@ -49,6 +49,7 @@ struct Convoy {
     int ready = 0;            // minute available at `node` while pending
     long long vehicles = 0;
     long long people = 0;
+    long long tents = 0;      // cars in this group carrying a tent
     std::vector<Leg> legs;    // legs already travelled / planned
     int shelter = -1;         // destination once committed
     int arrival = -1;         // minute of arrival at the shelter
@@ -102,6 +103,8 @@ struct PlanResult {
     std::vector<EmsTrip> emsTrips;    // completed EMS runs (and any stranded aboard)
     std::vector<EmsRequest> emsLeft;  // EMS pickups never made
     std::vector<long long> shelterUsed;
+    std::vector<long long> shelterTents;  // tents pitched at each shelter
+    long long totalCars = 0, totalTents = 0;
     std::vector<EventLog> events;
     int carCompletionMin = 0;         // latest car arrival
     int emsCompletionMin = 0;         // latest EMS drop-off
@@ -143,16 +146,21 @@ private:
     int travelTime(int road, int ch, int t) const;
     bool earliestPath(int from, int ready, const TargetFn& isTarget, Path& best) const;
     void reserve(const std::vector<Leg>& legs, long long vehicles, int sign = 1);
-    long long shelterRoom(int shelter) const { return sc_.shelterCapacity[shelter] - shelterUsed_[shelter]; }
+    // Places left at a shelter: its beds plus the tents already pitched there.
+    long long shelterRoom(int shelter) const {
+        return sc_.shelterCapacity[shelter] + shelterTents_[shelter] * sc_.tentCapacity - shelterUsed_[shelter];
+    }
 
     // Cars
     long long vehiclesShelterAccepts(int shelter, const Convoy& c) const;
     static long long peopleFor(const Convoy& c, long long vehicles);
+    static long long tentsFor(const Convoy& c, long long vehicles);
     void commit(size_t pendingIdx, const Path& p);
     void planCars();
 
     // EMS
-    void addPopulation(int node, int t, long long people);
+    bool addPopulation(int node, int t, long long people);
+    void assignInitialTents();
     void planEms();
 
     // Events
@@ -168,6 +176,8 @@ private:
     std::vector<Convoy> pending_;
     std::vector<Convoy> committed_;
     std::vector<long long> shelterUsed_;
+    std::vector<long long> shelterTents_;
+    long long carsTotal_ = 0, tentsTotal_ = 0;  // running totals for tent apportionment
 
     std::vector<EmsVehicle> vans_;
     std::vector<int> vanNode_, vanReady_;     // where/when each van is next free

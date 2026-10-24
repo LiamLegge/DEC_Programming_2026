@@ -26,12 +26,23 @@ Planner::Planner(const Scenario& sc, const PlannerOptions& opt) : sc_(sc), opt_(
         if (sc.shelterClosed[i]) closedFrom_[i] = 0;
     usage_.assign(2 * m, {});
     shelterUsed_.assign(n, 0);
+    shelterTents_.assign(n, 0);
 
     // EMS vans are stationed at every shelter that is open at the start.
     for (int i = 0; i < n; ++i) {
         if (!sc.isShelter[i] || sc.shelterClosed[i]) continue;
         for (int k = 1; k <= sc.emsPerShelter; ++k) {
             vans_.push_back({i, k});
+            vanNode_.push_back(i);
+            vanReady_.push_back(0);
+        }
+    }
+    // Vans stationed in zones ahead of time (EMS_STATIONED, or the advisor's what-ifs).
+    for (int i = 0; i < n; ++i) {
+        int already = 0;
+        for (const EmsVehicle& v : vans_) already += v.home == i;
+        for (int k = 1; k <= sc.emsStationed[i]; ++k) {
+            vans_.push_back({i, already + k});
             vanNode_.push_back(i);
             vanReady_.push_back(0);
         }
@@ -168,13 +179,23 @@ long long Planner::peopleFor(const Convoy& c, long long vehicles) {
     return std::llround(static_cast<double>(vehicles) * c.people / c.vehicles);
 }
 
-// How many of this convoy's cars the shelter still has room for.
+// Tents carried by the first `vehicles` cars of a convoy (rounded up, so a
+// part of the group takes its tents with it).
+long long Planner::tentsFor(const Convoy& c, long long vehicles) {
+    if (vehicles >= c.vehicles) return c.tents;
+    return static_cast<long long>(std::ceil(static_cast<double>(c.tents) * vehicles / c.vehicles - 1e-9));
+}
+
+// How many of this convoy's cars the shelter has room for. Tents the cars
+// bring are pitched at the shelter, adding tentCapacity places each.
 long long Planner::vehiclesShelterAccepts(int shelter, const Convoy& c) const {
-    long long room = shelterRoom(shelter);
-    if (room <= 0) return 0;
-    if (c.people <= room) return c.vehicles;
-    long long v = static_cast<long long>(std::floor(static_cast<double>(room) * c.vehicles / c.people));
-    while (v > 0 && peopleFor(c, v) > room) --v;
+    const long long room = shelterRoom(shelter);
+    auto fits = [&](long long v) { return peopleFor(c, v) <= room + tentsFor(c, v) * sc_.tentCapacity; };
+    if (fits(c.vehicles)) return c.vehicles;
+    const long long most = room + c.tents * sc_.tentCapacity;  // no subset can bring more places than this
+    if (most <= 0) return 0;
+    long long v = std::min(c.vehicles, static_cast<long long>(std::floor(static_cast<double>(most) * c.vehicles / c.people)));
+    while (v > 0 && !fits(v)) --v;
     return v;
 }
 
@@ -189,15 +210,18 @@ void Planner::commit(size_t idx, const Path& p) {
     Convoy part = c;
     part.vehicles = flow;
     part.people = peopleFor(c, flow);
+    part.tents = tentsFor(c, flow);
     part.legs.insert(part.legs.end(), p.legs.begin(), p.legs.end());
     part.shelter = p.target;
     part.arrival = p.arrival;
     reserve(p.legs, flow);
     shelterUsed_[p.target] += part.people;
+    shelterTents_[p.target] += part.tents;
     committed_.push_back(part);
 
     c.vehicles -= flow;
     c.people -= part.people;
+    c.tents -= part.tents;
     if (c.vehicles <= 0 || c.people <= 0) pending_.erase(pending_.begin() + idx);
 }
 
@@ -225,9 +249,10 @@ void Planner::planCars() {
 // ============================== EMS ==============================
 
 // Splits newly-ready residents into a car group and an EMS request. People
-// already at an open shelter stay there (they need neither).
-void Planner::addPopulation(int node, int t, long long people) {
-    if (people <= 0) return;
+// already at an open shelter stay there (they need neither). Returns true if
+// a car group was added (it is pending_.back()).
+bool Planner::addPopulation(int node, int t, long long people) {
+    if (people <= 0) return false;
     bool atShelter = sc_.isShelter[node] && shelterOpenAt(node, t);
     long long ems = atShelter ? 0 : sc_.emsShare(people);
     long long cars = people - ems;
@@ -240,6 +265,28 @@ void Planner::addPopulation(int node, int t, long long people) {
         pending_.push_back(c);
     }
     if (ems > 0) requests_.push_back({node, t, ems, false});
+    return cars > 0;
+}
+
+// Tents: tentCarShare of all cars (rounded down) carry one. Split across the
+// initial car groups by largest remainder, so the total is exact and each
+// zone gets its fair share.
+void Planner::assignInitialTents() {
+    std::vector<std::pair<double, size_t>> remainders;
+    for (size_t i = 0; i < pending_.size(); ++i) carsTotal_ += pending_[i].vehicles;
+    tentsTotal_ = static_cast<long long>(std::floor(carsTotal_ * sc_.tentCarShare + 1e-9));
+    long long assigned = 0;
+    for (size_t i = 0; i < pending_.size(); ++i) {
+        double expected = pending_[i].vehicles * sc_.tentCarShare;
+        pending_[i].tents = static_cast<long long>(std::floor(expected + 1e-9));
+        assigned += pending_[i].tents;
+        remainders.push_back({expected - pending_[i].tents, i});
+    }
+    std::sort(remainders.begin(), remainders.end(), [](const auto& a, const auto& b) {
+        return a.first == b.first ? a.second < b.second : a.first > b.first;
+    });
+    for (size_t k = 0; assigned < tentsTotal_ && !remainders.empty(); ++k, ++assigned)
+        ++pending_[remainders[k % remainders.size()].second].tents;
 }
 
 // EMS dispatch (runs before cars, so EMS has first claim on road capacity):
@@ -360,7 +407,14 @@ void Planner::applyEvent(const Event& ev, int t, std::vector<std::string>& notes
         auto it = sc_.nodeIndex.find(ev.target);
         long long people = std::llround(ev.value);
         if (it == sc_.nodeIndex.end() || people <= 0) return;
-        addPopulation(it->second, t, people);
+        if (addPopulation(it->second, t, people)) {
+            // New cars bring tents in the same proportion (keeping the running total exact).
+            Convoy& c = pending_.back();
+            carsTotal_ += c.vehicles;
+            long long total = static_cast<long long>(std::floor(carsTotal_ * sc_.tentCarShare + 1e-9));
+            c.tents = total - tentsTotal_;
+            tentsTotal_ = total;
+        }
         os << people << " additional people must leave " << ev.target;
     }
     notes.push_back(os.str());
@@ -387,6 +441,7 @@ long long Planner::releaseFrom(int t, long long& emsReleased) {
         c.ready = std::max(arrivedAt, t);
         c.legs.resize(j);
         shelterUsed_[c.shelter] -= c.people;
+        shelterTents_[c.shelter] -= c.tents;
         c.shelter = c.arrival = -1;
         released += c.vehicles;
         pending_.push_back(c);
@@ -454,6 +509,7 @@ long long Planner::releaseFrom(int t, long long& emsReleased) {
 
 PlanResult Planner::run() {
     for (size_t i = 0; i < sc_.nodes.size(); ++i) addPopulation(static_cast<int>(i), 0, sc_.population[i]);
+    assignInitialTents();
 
     std::vector<EventLog> logs;
     size_t e = 0;
@@ -492,6 +548,9 @@ PlanResult Planner::run() {
     for (const EmsRequest& r : requests_)
         if (r.people > 0) res.emsLeft.push_back(r);
     res.shelterUsed = shelterUsed_;
+    res.shelterTents = shelterTents_;
+    res.totalCars = carsTotal_;
+    res.totalTents = tentsTotal_;
     res.events = logs;
     for (const Convoy& c : committed_) res.carCompletionMin = std::max(res.carCompletionMin, c.arrival);
     for (const EmsTrip& tr : trips_) res.emsCompletionMin = std::max(res.emsCompletionMin, tr.arrival);

@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 
+#include "advisor.h"
 #include "maxflow.h"
 #include "parser.h"
 #include "planner.h"
@@ -22,8 +23,9 @@ void usage() {
                  "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
-                 "Car access and the EMS fleet come from the scenario file (CAR_ACCESS,\n"
-                 "EMS_VEHICLES_PER_SHELTER, EMS_VEHICLE_CAPACITY, EMS_LOAD_TIME).\n";
+                 "Team assumptions can be set in the scenario file: CAR_OCCUPANCY (6), CAR_ACCESS (85%),\n"
+                 "TENT_CAR_SHARE (10%), TENT_CAPACITY (4), EMS_VEHICLES_PER_SHELTER (2),\n"
+                 "EMS_VEHICLE_CAPACITY (10), EMS_LOAD_TIME (5). Town-generator files (input.txt) are also read.\n";
 }
 
 }  // namespace
@@ -69,7 +71,9 @@ int main(int argc, char** argv) {
         FlowAnalysis before = analyzeNetwork(sc, factor0, open0);
         FlowAnalysis after = analyzeNetwork(sc, factorEnd, openEnd);
 
-        ReportInput in{sc, opt, planner, plan, before, after, !sc.events.empty()};
+        std::vector<ZoneAdvice> advice = adviseZones(sc, opt, planner, plan);
+
+        ReportInput in{sc, opt, planner, plan, before, after, !sc.events.empty(), advice};
         std::ostringstream report;
         writeReport(report, in);
 

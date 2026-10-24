@@ -28,3 +28,9 @@ struct FlowAnalysis {
 // shelterOpen[n] says whether node n can accept evacuees.
 FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadFactor,
                             const std::vector<bool>& shelterOpen);
+
+// Max flow from one zone into the open shelters (other than the zone itself).
+// With unitRoads every road counts 1, so the result is the number of
+// edge-disjoint exit routes: how many roads must fail to cut the zone off.
+double zoneExitFlow(const Scenario& sc, const std::vector<double>& roadFactor, const std::vector<bool>& shelterOpen,
+                    int zone, bool unitRoads);

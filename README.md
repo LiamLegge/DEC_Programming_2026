@@ -2,9 +2,14 @@
 
 Reads an organizer scenario `.txt`, plans an evacuation that respects road and
 shelter capacities, reacts to events (road closures/reductions, shelter
-closures, added population), and writes a routing report `.txt`. Residents
-with a car drive themselves; the rest are picked up by EMS vans stationed at
-the shelters.
+closures, added population), and writes a routing report `.txt`.
+
+Scenario story: everyone is alerted by phone at t=0 and reports their
+situation in an app. Riders are matched to spare seats, so cars leave full
+(6 people); 85% of residents leave by car and the rest are picked up by EMS
+vans. 10% of cars carry a 4-person tent, so the app tells each shelter how
+many places it really needs. The report ends with **preventative measures**:
+which zones are vulnerable and what to do before the next emergency.
 
 ## Build
 
@@ -54,6 +59,7 @@ src/model.h      Scenario, Road, Event data types
 src/parser.*     Tolerant .txt reader (keys, ROADS table, events in comments or an EVENTS: block)
 src/planner.*    EMS dispatch + CCRP car routing over 1-minute capacity slots, event replanning
 src/maxflow.*    Dinic max-flow / min-cut: bottleneck roads; car, EMS-run and EMS-fleet lower bounds
+src/advisor.*    Preventative measures: per-zone risk, tested recommendations (what-if re-runs)
 src/report.*     Report: assignments, events, capacity checks, critical roads, assumptions, JSON export
 src/main.cpp     CLI
 ```
@@ -85,6 +91,21 @@ finish it. A van heading to a pickup turns back and its people wait again; a
 van with passengers aboard keeps them and is re-routed to a shelter. Re-planning
 order: loaded vans, then EMS dispatch, then cars.
 
+**Tents.** `TENT_CAR_SHARE` (10%) of all cars, rounded down and split across
+zones by largest remainder, carry a `TENT_CAPACITY` (4) person tent. A tent is
+pitched at the shelter its car reaches and adds 4 places there, so a shelter
+can take more people than its bed count.
+
+**Preventative measures (advisor).** For every zone people leave from:
+independent exit routes (edge-disjoint paths to an open shelter, before and
+after events), the zone's own throughput, when its last car and last EMS
+drop-off arrive, average car wait, and minutes its roads ran two-way. Zones
+are graded HIGH (people stranded, one exit, or on the plan's critical path),
+MEDIUM (two exits, long waits, slow clearance) or LOW. Recommendations are
+tested by re-running the planner, e.g. "station 2 EMS vans in D: whole
+evacuation 161 -> 116 min". Vans stationed in a zone don't drive in against
+outbound traffic, so its exits can run one-way at 100%.
+
 **Lower bound.** Max-flow on car traffic (super-source → zones, roads both
 ways at effective capacity, open shelters → super-sink) gives the bottleneck
 and `cars / max flow`. The bound is the largest of that, the longest car trip,
@@ -106,14 +127,26 @@ Everything in Appendix A.1/A.2, plus:
   60, Road B-C changes to Normal
   ```
 - Optional `IDEAL_EVACUATION_TIME`, `CLOSED_SHELTERS`, `EVACUATION_POPULATION`
-- Team assumptions as keys (defaults in brackets): `CAR_ACCESS` [85%],
-  `EMS_VEHICLES_PER_SHELTER` [2], `EMS_VEHICLE_CAPACITY` [10], `EMS_LOAD_TIME` [5]
+- Team assumptions as keys (defaults in brackets): `CAR_OCCUPANCY` [6],
+  `CAR_ACCESS` [85%], `TENT_CAR_SHARE` [10%], `TENT_CAPACITY` [4],
+  `EMS_VEHICLES_PER_SHELTER` [2], `EMS_VEHICLE_CAPACITY` [10], `EMS_LOAD_TIME` [5],
+  `EMS_STATIONED` (e.g. `D:2`, vans based in a zone). The file's
+  `VEHICLE_OCCUPANCY` is noted but replaced by `CAR_OCCUPANCY`.
+- **Town-generator files** (`input.txt` from `getTown.js` on the `datainput`
+  branch): towns with coordinates, shelter capacity and Evacuation/Safe status,
+  plus routes with driving distance, travel time and access type. Evacuation
+  towns are population nodes (shelter unused); Safe towns are open shelters.
+  Until the generator outputs them, population defaults to the town's shelter
+  capacity and road capacity to the access type (Highway 1800, Side road 800,
+  Trail 300 veh/hr); a `capacity` line on a route overrides it. Both
+  placeholders are flagged under INPUT NOTES.
 
 Anything the parser had to guess is listed under **INPUT NOTES** in the report.
 
 ## Assumptions (also printed in each report)
 
-- Occupancy from the file (2.5 in the samples), rounded up to whole vehicles per zone
+- 6 people per car (riders matched in the app), rounded up to whole cars per zone
+- 10% of cars carry a 4-person tent, adding 4 places at the shelter they reach
 - 85% of residents drive; 15% (rounded up) wait for EMS, which gets road priority
 - 2 EMS vans × 10 seats at each shelter open at the start; 5 min to load; one pickup per run
 - All roads are two-way: 100% one way, 50% each way in minutes used both ways

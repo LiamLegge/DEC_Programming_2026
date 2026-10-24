@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -74,7 +75,8 @@ bool isKnownKey(const std::string& key) {
         "NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS", "POPULATION",
         "VEHICLE_OCCUPANCY", "IDEAL_EVACUATION_TIME", "IDEAL_TIME", "EVACUATION_POPULATION",
         "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS", "CAR_ACCESS",
-        "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME"};
+        "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME", "CAR_OCCUPANCY", "TENT_CAR_SHARE",
+        "TENT_CAPACITY", "EMS_STATIONED"};
     return std::find(keys.begin(), keys.end(), key) != keys.end();
 }
 
@@ -160,6 +162,143 @@ bool parseEventText(const std::string& text, int time, Event& ev) {
     return false;
 }
 
+// ---------------- Town-generator format (datainput/getTown.js) ----------------
+//
+//   1. Bridgewater (town)              Bridgewater to Cookville
+//      Longitude: -64.519                 Driving route: 5,381 m (5.38 km)
+//      Latitude: 44.377                   Estimated travel time: 4 min
+//      Shelter capacity: 446 people       Random vehicle access type: Highway
+//      Status: Evacuation                 Road capacity: 1800 veh/hr   (when provided)
+//
+// "Evacuation" towns are in danger: their residents leave and their shelters
+// are not used. "Safe" towns are open shelters. Every listed pair is a
+// two-way road.
+
+// Capacity assumed from the access type until the generator lists one.
+double accessTypeCapacity(const std::string& type) {
+    std::string u = upper(type);
+    if (u.find("HIGHWAY") != std::string::npos) return 1800;
+    if (u.find("TRAIL") != std::string::npos) return 300;
+    return 800;  // side road, or anything else
+}
+
+bool isGeneratorFormat(const std::vector<std::string>& lines) {
+    static const std::regex townRe(R"(^\d+\.\s+.+\([A-Za-z ]+\)\s*$)");
+    for (const std::string& l : lines)
+        if (l.rfind("Pairwise distances between towns", 0) == 0 || std::regex_match(l, townRe)) return true;
+    return false;
+}
+
+// Reads the first number in text, ignoring thousands separators.
+bool firstNumber(const std::string& text, double& out) {
+    static const std::regex numRe(R"(-?\d[\d,]*(?:\.\d+)?)");
+    std::smatch m;
+    if (!std::regex_search(text, m, numRe)) return false;
+    std::string s = m.str();
+    s.erase(std::remove(s.begin(), s.end(), ','), s.end());
+    return toDouble(s, out);
+}
+
+void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
+    static const std::regex townRe(R"(^\d+\.\s+(.+?)\s*\(([A-Za-z ]+)\)\s*$)");
+    struct Town { long long capacity = 0; long long population = -1; bool evacuate = false; };
+    std::map<int, Town> towns;
+    int town = -1;
+    int roadIdx = -1;
+    std::string accessType;
+    bool roadHasCapacity = false;
+    int assumedCapacity = 0;
+    auto finishRoad = [&]() {
+        if (roadIdx >= 0 && !roadHasCapacity) {
+            sc.roads[roadIdx].capacityVehHr = accessTypeCapacity(accessType);
+            ++assumedCapacity;
+        }
+        roadIdx = -1;
+        accessType.clear();
+        roadHasCapacity = false;
+    };
+
+    for (const std::string& line : lines) {
+        if (line.empty()) continue;
+        std::smatch m;
+        if (std::regex_match(line, m, townRe)) {
+            finishRoad();
+            town = sc.nodeId(trim(m[1].str()), true);
+            towns[town];
+            continue;
+        }
+        size_t colon = line.find(':');
+        std::string key = colon == std::string::npos ? "" : upper(trim(line.substr(0, colon)));
+        std::string value = colon == std::string::npos ? "" : trim(line.substr(colon + 1));
+
+        // Route header "A to B" between two known towns.
+        if (colon == std::string::npos) {
+            for (size_t pos = line.find(" to "); pos != std::string::npos; pos = line.find(" to ", pos + 1)) {
+                int a = sc.nodeId(trim(line.substr(0, pos)), false), b = sc.nodeId(trim(line.substr(pos + 4)), false);
+                if (a < 0 || b < 0 || a == b) continue;
+                finishRoad();
+                town = -1;
+                Road r;
+                r.id = sc.nodes[a] + "-" + sc.nodes[b];
+                r.a = a;
+                r.b = b;
+                sc.roads.push_back(r);
+                roadIdx = static_cast<int>(sc.roads.size()) - 1;
+                break;
+            }
+            continue;
+        }
+
+        double num = 0;
+        if (roadIdx >= 0) {
+            Road& r = sc.roads[roadIdx];
+            if (key == "DRIVING ROUTE") {
+                // "2,699 m (2.70 km)": prefer the km figure in brackets.
+                size_t open = value.find('(');
+                if (open != std::string::npos && firstNumber(value.substr(open), num)) r.distanceKm = num;
+                else if (firstNumber(value, num)) r.distanceKm = num / 1000.0;
+            } else if (key == "ESTIMATED TRAVEL TIME" && firstNumber(value, num)) {
+                r.travelMin = std::max(1, static_cast<int>(std::lround(num)));
+            } else if (key.find("ACCESS TYPE") != std::string::npos) {
+                accessType = value;
+            } else if (key.find("CAPACITY") != std::string::npos && firstNumber(value, num) && num >= 0) {
+                r.capacityVehHr = num;
+                roadHasCapacity = true;
+            } else if (key == "CONDITION") {
+                if (!parseCondition(value, r.initialFactor, r.initialCondition))
+                    sc.warnings.push_back("Unknown condition '" + value + "' on road " + r.id + "; assumed Normal.");
+            } else if (key == "BIDIRECTIONAL" && upper(value) == "FALSE") {
+                sc.warnings.push_back("Road " + r.id + " is marked one-way; treated as two-way (one-way roads are not modelled yet).");
+            }
+        } else if (town >= 0) {
+            Town& tw = towns[town];
+            if (key == "LONGITUDE" && toDouble(value, num)) sc.longitude[town] = num;
+            else if (key == "LATITUDE" && toDouble(value, num)) sc.latitude[town] = num;
+            else if (key == "SHELTER CAPACITY" && firstNumber(value, num)) tw.capacity = std::llround(num);
+            else if (key == "POPULATION" && firstNumber(value, num)) tw.population = std::llround(num);
+            else if (key == "STATUS") tw.evacuate = upper(value).find("EVAC") != std::string::npos;
+        }
+    }
+    finishRoad();
+
+    int placeholders = 0;
+    for (auto& [id, tw] : towns) {
+        if (tw.evacuate) {
+            if (tw.population < 0) { tw.population = tw.capacity; ++placeholders; }
+            sc.population[id] = tw.population;
+        } else {
+            sc.isShelter[id] = true;
+            sc.shelterCapacity[id] = tw.capacity;
+        }
+    }
+    if (placeholders > 0)
+        sc.warnings.push_back(std::to_string(placeholders) + " evacuating town(s) list no population; used each town's "
+                              "shelter capacity as a placeholder population.");
+    if (assumedCapacity > 0)
+        sc.warnings.push_back(std::to_string(assumedCapacity) + " road(s) list no capacity; assumed from the access type "
+                              "(Highway 1800, Side road 800, Trail 300 veh/hr).");
+}
+
 }  // namespace
 
 bool parseCondition(const std::string& text, double& factor, std::string& label) {
@@ -199,10 +338,17 @@ Scenario parseScenario(const std::string& path) {
     std::vector<std::string> lines;
     for (std::string line; std::getline(in, line);) lines.push_back(trim(line));
 
+    if (isGeneratorFormat(lines)) {
+        parseGeneratorFormat(sc, lines);
+        if (sc.roads.empty()) throw std::runtime_error("No routes found in " + path);
+        return sc;
+    }
+
     enum class Section { None, Roads, Events } section = Section::None;
     int commentEventTime = -1;  // set by "# DYNAMIC EVENTS AT T=30 MINS:"
     int declaredNodes = -1;
-    std::vector<std::pair<std::string, double>> pendingPops, pendingCaps;
+    bool carOccupancySet = false;
+    std::vector<std::pair<std::string, double>> pendingPops, pendingCaps, pendingStation;
     std::vector<std::string> pendingClosed;
 
     for (size_t i = 0; i < lines.size(); ++i) {
@@ -250,9 +396,27 @@ Scenario parseScenario(const std::string& path) {
                 auto p = parsePairs(sc, key, value);
                 pendingPops.insert(pendingPops.end(), p.begin(), p.end());
             } else if (key == "VEHICLE_OCCUPANCY") {
+                // Recorded but not used: our assumption is full cars (CAR_OCCUPANCY).
                 double occ;
-                if (toDouble(value, occ) && occ > 0) sc.occupancy = occ;
-                else sc.warnings.push_back("Invalid VEHICLE_OCCUPANCY '" + value + "'; using 2.5.");
+                if (toDouble(value, occ) && occ > 0) sc.fileOccupancy = occ;
+            } else if (key == "CAR_OCCUPANCY") {
+                double occ;
+                if (toDouble(value, occ) && occ > 0) { sc.occupancy = occ; carOccupancySet = true; }
+                else sc.warnings.push_back("Invalid CAR_OCCUPANCY '" + value + "'; using 6.");
+            } else if (key == "TENT_CAR_SHARE") {
+                double a;
+                if (toDouble(value, a) && a >= 0) {
+                    if (value.find('%') != std::string::npos || a > 1) a /= 100.0;
+                    sc.tentCarShare = std::min(1.0, a);
+                } else {
+                    sc.warnings.push_back("Invalid TENT_CAR_SHARE '" + value + "'; using 10%.");
+                }
+            } else if (key == "EMS_STATIONED") {
+                pendingStation = parsePairs(sc, key, value);
+            } else if (key == "TENT_CAPACITY") {
+                double v;
+                if (toDouble(value, v) && v >= 0) sc.tentCapacity = static_cast<int>(std::lround(v));
+                else sc.warnings.push_back("Invalid TENT_CAPACITY '" + value + "'; using 4.");
             } else if (key == "IDEAL_EVACUATION_TIME" || key == "IDEAL_TIME") {
                 double t;
                 if (toDouble(value, t)) sc.idealTimeMin = static_cast<int>(std::lround(t));
@@ -340,6 +504,10 @@ Scenario parseScenario(const std::string& path) {
             sc.warnings.push_back("Population zone " + n + " is not in LOCATIONS; added it as a new node.");
         sc.population[sc.nodeId(n, true)] += std::llround(pop);
     }
+    for (auto& [n, vans] : pendingStation) {
+        if (sc.nodeId(n, false) < 0) sc.warnings.push_back("EMS_STATIONED names unknown location " + n + "; ignored.");
+        else sc.emsStationed[sc.nodeId(n, false)] += static_cast<int>(std::lround(vans));
+    }
     for (const std::string& n : pendingClosed) {
         int id = sc.nodeId(n, false);
         if (id >= 0) sc.shelterClosed[id] = true;
@@ -353,6 +521,12 @@ Scenario parseScenario(const std::string& path) {
     }
 
     if (sc.roads.empty()) throw std::runtime_error("No roads found in " + path);
+    if (sc.fileOccupancy > 0 && !carOccupancySet && std::fabs(sc.fileOccupancy - sc.occupancy) > 1e-9) {
+        std::ostringstream os;
+        os << "VEHICLE_OCCUPANCY " << sc.fileOccupancy << " replaced by the team assumption of " << sc.occupancy
+           << " people per car (riders coordinate so cars leave full); set CAR_OCCUPANCY to change it.";
+        sc.warnings.push_back(os.str());
+    }
     if (declaredNodes >= 0 && declaredNodes != static_cast<int>(sc.nodes.size())) {
         sc.warnings.push_back("NODES says " + std::to_string(declaredNodes) + " but " +
                               std::to_string(sc.nodes.size()) + " locations were found.");

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "npm --prefix FrontEnd/Citizen start"
+    "start": "npm run start:citizen",
+    "start:citizen": "node FrontEnd/Citizen/serve.js",
+    "start:ems": "node FrontEnd/Government/serve.js",
+    "start:all": "node scripts/start-all.js"
   }
 }

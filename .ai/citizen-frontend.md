@@ -32,7 +32,7 @@ Requires Node.js 16+. From `FrontEnd/Citizen`:
 
 Opens a server at http://localhost:8000 (override with `PORT`; Windows cmd: `set PORT=3000 && npm start`, PowerShell: `$env:PORT=3000; npm start`). localhost is allowed for geolocation without HTTPS.
 
-`npm start` also works from the repo root: the root `package.json` forwards to `npm --prefix FrontEnd/Citizen start`.
+`npm start` / `npm run start:citizen` also work from the repo root (see `ems-frontend.md` for `start:ems` and `start:all`).
 
 ## Launcher: `serve.js` + `package.json`
 `package.json` defines `npm start` -> `node serve.js`. `serve.js` is a zero-dependency static file server using only Node built-ins (`http`, `fs`, `path`), so no `npm install` is needed. It serves `site/`, maps `/` to `index.html`, sets MIME types, and rejects paths that resolve outside `site/`. Paths use `path.join`/`path.sep`, so it behaves the same on Windows and POSIX.

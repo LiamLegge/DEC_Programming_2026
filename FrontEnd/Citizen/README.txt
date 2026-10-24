@@ -18,7 +18,13 @@ Architecture
 Inputs:
 1. Location (manual and automatic)
 2. Car type (select from drop down)
+3. Shelter need, tent availability and capacity, and open vehicle seats
 
 Outputs: 
 1. Node sequence
 2. google map route if possible
+
+The route request sends the evacuation preferences along with the location and
+vehicle type. A positive open-seat count also sends the current location as the
+muster point and places it first in the displayed route sequence. Tent capacity
+is required only when the user selects that they have a tent.

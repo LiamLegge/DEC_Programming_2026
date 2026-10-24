@@ -1,0 +1,38 @@
+{
+  "shelters": [
+    { "name": "Bridgewater", "occupancy": 312 },
+    { "name": "Huckleberry Point", "occupancy": 583 },
+    { "name": "High Head", "occupancy": 424 },
+    { "name": "Marsh Point", "occupancy": 1280 },
+    { "name": "Cookville", "occupancy": 695 },
+    { "name": "Wileville", "occupancy": 814 },
+    { "name": "Oak Hill", "occupancy": 611 },
+    { "name": "Weagle Point", "occupancy": 172 },
+    { "name": "Dayspring", "occupancy": 732 },
+    { "name": "Hebbville", "occupancy": 119 }
+  ],
+  "nodes": [
+    { "name": "Bridgewater", "radiusM": 700, "emsVehicles": 2 },
+    { "name": "Huckleberry Point", "radiusM": 900, "emsVehicles": 1 },
+    { "name": "High Head", "radiusM": 750, "emsVehicles": 3 },
+    { "name": "Marsh Point", "radiusM": 850, "emsVehicles": 0 },
+    { "name": "Cookville", "radiusM": 800, "emsVehicles": 2 },
+    { "name": "Wileville", "radiusM": 950, "emsVehicles": 4 },
+    { "name": "Oak Hill", "radiusM": 800, "emsVehicles": 1 },
+    { "name": "Weagle Point", "radiusM": 650, "emsVehicles": 0 },
+    { "name": "Dayspring", "radiusM": 900, "emsVehicles": 3 },
+    { "name": "Hebbville", "radiusM": 700, "emsVehicles": 1 }
+  ],
+  "peopleByTown": [
+    { "name": "Bridgewater", "count": 18, "spreadKm": 0.8 },
+    { "name": "Huckleberry Point", "count": 9, "spreadKm": 0.6 },
+    { "name": "High Head", "count": 11, "spreadKm": 0.6 },
+    { "name": "Marsh Point", "count": 14, "spreadKm": 0.7 },
+    { "name": "Cookville", "count": 12, "spreadKm": 0.7 },
+    { "name": "Wileville", "count": 10, "spreadKm": 0.7 },
+    { "name": "Oak Hill", "count": 9, "spreadKm": 0.6 },
+    { "name": "Weagle Point", "count": 6, "spreadKm": 0.5 },
+    { "name": "Dayspring", "count": 8, "spreadKm": 0.6 },
+    { "name": "Hebbville", "count": 7, "spreadKm": 0.5 }
+  ]
+}

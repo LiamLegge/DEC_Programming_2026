@@ -48,6 +48,10 @@ summary { cursor: pointer; color: var(--ns-blue); font-weight: 600; }
 label { font-size: .9rem; flex: 1; }
 input, select { width: 100%; padding: 8px; border: 1px solid #888; border-radius: 3px; font: inherit; }
 .confirm { background: var(--ns-grey); border-left: 4px solid var(--ns-yellow); padding: 10px 12px; margin-top: 10px; }
+.options-group { border: 0; margin: 0; padding: 0; }
+.option { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.option input { width: auto; }
+.options-group > div { margin: 8px 0; }
 
 .map { height: 380px; background: var(--ns-grey); border: 1px solid var(--ns-border); margin-bottom: 8px; }
 .map-fallback { padding: 20px; color: #555; }

@@ -30,28 +30,46 @@
   }
 
   // Request node sequence
-  async function fetchRoute(loc, carType) {
-    if (cfg.USE_MOCK_API) return mockRoute(loc);
+  async function fetchRoute(loc, carType, preferences) {
     const res = await fetch(`${cfg.API_BASE_URL}/route`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lat: loc.lat, lng: loc.lng, carType }),
+      body: JSON.stringify({
+        lat: loc.lat,
+        lng: loc.lng,
+        carType,
+        ...preferences,
+        musterPoint: preferences.openSeats > 0 ? loc : null,
+      }),
     });
     if (!res.ok) throw new Error(`API error ${res.status}`);
-    return (await res.json()).nodes; // [{id, name, lat, lng}]
-  }
-
-  function mockRoute({ lat, lng }) {
-    const step = 0.004;
-    return new Promise((r) => setTimeout(() => r(
-      [1, 2, 3, 4].map((i) => ({ id: `N${i}`, name: `Node ${i}${i === 4 ? " (safe zone)" : ""}`, lat: lat + step * i, lng: lng + step * i * 0.6 }))
-    ), 400));
+    const nodes = (await res.json()).nodes; // [{id, name, lat, lng}]
+    return preferences.openSeats > 0
+      ? [{ id: "muster-point", name: "Your muster point", ...loc }, ...nodes]
+      : nodes;
   }
 
   $("btn-calc").onclick = async () => {
+    const tentPersonCount = $("tent-person-count").valueAsNumber;
+    const openSeats = $("open-seats").valueAsNumber;
+    if (!Number.isInteger(openSeats) || openSeats < 0) {
+      $("open-seats").reportValidity();
+      return;
+    }
+    if ($("has-tent").checked && (!Number.isInteger(tentPersonCount) || tentPersonCount < 1)) {
+      $("tent-person-count").reportValidity();
+      return;
+    }
+
+    const preferences = {
+      needsShelter: $("needs-shelter").checked,
+      hasTent: $("has-tent").checked,
+      tentPersonCount: $("has-tent").checked ? tentPersonCount : null,
+      openSeats,
+    };
     setStatus($("route-status"), "Calculating…");
     try {
-      state.nodes = await fetchRoute(state.loc, $("car").value);
+      state.nodes = await fetchRoute(state.loc, $("car").value, preferences);
       state.idx = 0;
       renderRoute();
       setStatus($("route-status"), `Route found: ${state.nodes.length} nodes.`);
@@ -60,6 +78,15 @@
       setStatus($("route-status"), `Could not calculate route: ${e.message}`, true);
     }
   };
+
+  $("has-tent").addEventListener("change", () => {
+    const enabled = $("has-tent").checked;
+    const group = $("tent-count-group");
+    const count = $("tent-person-count");
+    group.hidden = !enabled;
+    count.disabled = !enabled;
+    count.required = enabled;
+  });
 
   function renderNodes() {
     const ol = $("nodes");
@@ -134,11 +161,22 @@
     }
   }
 
-  window.initMap = () => {
+  window.initMap = async () => {
     $("map").innerHTML = "";
     $("keybox").hidden = true;
-    const start = state.loc || { lat: 44.6488, lng: -63.5752 };
-    state.map = new google.maps.Map($("map"), { center: start, zoom: state.loc ? 15 : 9 });
+    let start = state.loc;
+    if (!start) {
+      try {
+        const response = await fetch(`${cfg.API_BASE_URL}/data`);
+        if (!response.ok) throw new Error(`Data API error ${response.status}`);
+        start = (await response.json()).mapCenter;
+      } catch (error) {
+        setStatus($("loc-status"), `Could not load location data: ${error.message}`, true);
+        $("map").innerHTML = '<p class="map-fallback">Location data could not be loaded. Check that the site server is running.</p>';
+        return;
+      }
+    }
+    state.map = new google.maps.Map($("map"), { center: start, zoom: state.loc ? 15 : 12 });
     state.marker = new google.maps.Marker({ map: state.map, position: start, draggable: true, visible: !!state.loc });
     const place = (latLng, src) => { state.marker.setVisible(true); state.marker.setPosition(latLng); setLocation(latLng.lat(), latLng.lng(), src, false); };
     state.map.addListener("click", (e) => place(e.latLng, "pin dropped"));

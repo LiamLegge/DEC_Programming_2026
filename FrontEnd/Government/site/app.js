@@ -4,58 +4,10 @@
   const state = { map: null, data: null, layers: {}, timer: null };
 
   // ---------- Data ----------
-  // Real API (to be adapted): GET /shelters, /people, /nodes
-  //   shelters: [{id, name, lat, lng, capacity, occupancy}]
-  //   people:   [{lat, lng}]
-  //   nodes:    [{id, name, lat, lng, radiusM, emsVehicles}]
   async function fetchAll() {
-    if (cfg.USE_MOCK_API) return mockAll();
-    const get = async (p) => {
-      const r = await fetch(`${cfg.API_BASE_URL}/${p}`);
-      if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`);
-      return r.json();
-    };
-    const [shelters, people, nodes] = await Promise.all([get("shelters"), get("people"), get("nodes")]);
-    return { shelters, people, nodes };
-  }
-
-  // Deterministic base scenario around Halifax with small random drift per refresh
-  const BASE = {
-    shelters: [
-      ["Halifax Forum", 44.6560, -63.6050, 400, 310],
-      ["Scotiabank Centre", 44.6469, -63.5733, 600, 150],
-      ["Dartmouth Sportsplex", 44.6845, -63.5660, 350, 330],
-      ["Bayers Lake Rec Centre", 44.6330, -63.6650, 250, 40],
-      ["Cole Harbour Place", 44.6730, -63.4750, 300, 210],
-      ["Sackville Sports Stadium", 44.7650, -63.6840, 280, 270],
-    ],
-    nodes: [
-      ["Downtown", 44.6488, -63.5752, 1500, 6],
-      ["North End", 44.6620, -63.6000, 1400, 3],
-      ["Dartmouth Centre", 44.6660, -63.5670, 1600, 2],
-      ["Bayers Lake", 44.6330, -63.6600, 1800, 0],
-      ["Cole Harbour", 44.6730, -63.4800, 2000, 1],
-      ["Bedford", 44.7300, -63.6600, 2200, 4],
-    ],
-    hotspots: [[44.6488, -63.5752, 900], [44.6660, -63.5670, 500], [44.6620, -63.6000, 600], [44.6730, -63.4800, 300], [44.7300, -63.6600, 250]],
-  };
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-
-  function mockAll() {
-    const shelters = BASE.shelters.map(([name, lat, lng, capacity, occ], i) => ({
-      id: `S${i + 1}`, name, lat, lng, capacity,
-      occupancy: Math.max(0, Math.min(capacity, Math.round(occ + rnd(-10, 10)))),
-    }));
-    const nodes = BASE.nodes.map(([name, lat, lng, radiusM, v], i) => ({
-      id: `N${i + 1}`, name, lat, lng, radiusM,
-      emsVehicles: Math.max(0, v + Math.round(rnd(-1, 1))),
-    }));
-    const people = [];
-    for (const [lat, lng, n] of BASE.hotspots) {
-      for (let i = 0; i < n; i++) people.push({ lat: lat + gauss() * 0.012, lng: lng + gauss() * 0.018 });
-    }
-    return new Promise((r) => setTimeout(() => r({ shelters, people, nodes }), 200));
+    const response = await fetch(`${cfg.API_BASE_URL}/data`);
+    if (!response.ok) throw new Error(`Data API: HTTP ${response.status}`);
+    return response.json();
   }
 
   // ---------- Heatmap (custom canvas overlay; Google's HeatmapLayer is deprecated/removed) ----------
@@ -196,15 +148,23 @@
     }
   }
 
-  window.initMap = () => {
+  window.initMap = async () => {
     $("map").innerHTML = "";
-    state.map = new google.maps.Map($("map"), { center: cfg.MAP_CENTER, zoom: 11, streetViewControl: false });
+    try {
+      state.data = await fetchAll();
+    } catch (error) {
+      $("status").textContent = `Could not load data: ${error.message}`;
+      $("status").classList.add("error");
+      return;
+    }
+    state.map = new google.maps.Map($("map"), { center: state.data.mapCenter, zoom: 12, streetViewControl: false });
     state.iw = new google.maps.InfoWindow();
     state.layers = { shelters: [], count: [], ems: [], heat: makeHeatOverlay(state.map) };
     ["L-shelters", "L-heat", "L-ems", "L-count"].forEach((id) => $(id).addEventListener("change", () => state.data && render()));
     $("btn-refresh").onclick = refresh;
     state.map.addListener("idle", () => state.layers.heat.draw());
-    refresh();
+    render();
+    $("updated").textContent = "Data loaded from input files";
     state.timer = setInterval(refresh, cfg.REFRESH_MS);
   };
 

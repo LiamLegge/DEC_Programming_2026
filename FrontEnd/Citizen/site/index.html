@@ -54,7 +54,21 @@
         <option value="none">No vehicle (on foot)</option>
       </select>
 
-      <h2><svg class="ico" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Z"/></svg>3. Route</h2>
+      <h2 id="s3">3. Evacuation needs</h2>
+      <fieldset class="options-group">
+        <legend class="sr-only">Evacuation needs</legend>
+        <label class="option"><input id="needs-shelter" type="checkbox"> I need a shelter</label>
+        <label class="option"><input id="has-tent" type="checkbox"> I have a tent</label>
+        <div id="tent-count-group" hidden>
+          <label for="tent-person-count">People my tent can accommodate</label>
+          <input id="tent-person-count" type="number" min="1" step="1" value="1" disabled>
+        </div>
+        <label for="open-seats">Open seats in my vehicle</label>
+        <input id="open-seats" type="number" min="0" step="1" value="0" required>
+        <p class="hint">Enter 1 or more if you can take other evacuees. Your location will be the first route point and muster point.</p>
+      </fieldset>
+
+      <h2><svg class="ico" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Z"/></svg>4. Route</h2>
       <button id="btn-calc" class="btn primary" disabled>Calculate path</button>
       <p id="route-status" class="status" role="status"></p>
     </section>

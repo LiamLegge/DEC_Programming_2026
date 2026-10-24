@@ -1,6 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { handleApiRequest, loadData } = require("../../data");
 
 // Minimal .env loader (no dependencies); real environment variables win
 try {
@@ -15,6 +16,7 @@ try {
 }
 
 const root = path.join(__dirname, "site");
+const data = loadData();
 const port = Number(process.env.PORT) || 8000;
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -28,6 +30,17 @@ const types = {
 
 const server = http
   .createServer((req, res) => {
+    handleApiRequest(req, res, data).then((handled) => {
+      if (handled) return;
+      serveStatic(req, res);
+    }).catch((err) => {
+      console.error(err.message);
+      if (!res.headersSent) res.writeHead(500);
+      res.end("Internal server error");
+    });
+  });
+
+function serveStatic(req, res) {
     const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     const file = path.normalize(path.join(root, urlPath === "/" ? "index.html" : urlPath));
     // Block path traversal outside the site folder
@@ -46,7 +59,7 @@ const server = http
       res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
       res.end(data);
     });
-  });
+}
 
 server.on("error", (err) => {
   if (err.code === "EADDRINUSE") {

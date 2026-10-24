@@ -70,6 +70,15 @@ const server = http
       res.writeHead(303, { Location: "/" }).end();
       return;
     }
+    // The algorithm playground (docs/viewer.html) runs the planner in the browser on the
+    // live scenario and incidents and replays every CCRP decision.
+    if (pathname === "/playground" && req.method === "GET") {
+      fs.readFile(path.join(__dirname, "..", "..", "docs", "viewer.html"), (err, html) => {
+        if (err) return res.writeHead(404).end("Playground not found");
+        res.writeHead(200, { "Content-Type": types[".html"] }).end(html);
+      });
+      return;
+    }
     handleApiRequest(req, res, live, { operator: true }).then((handled) => {
       if (handled) return;
       serveStatic(req, res);

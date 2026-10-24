@@ -11,6 +11,9 @@ AI-assisted (GitHub Copilot). A separate, disconnected site for EMS operators. I
 - `.env` (git-ignored) / `.env.example` – EMS login settings (`EMS_USER`, `EMS_PASSWORD_HASH`, `SESSION_SECRET`, `COOKIE_SECURE`).
 - Map: Leaflet 1.9.4 (unpkg) with OpenStreetMap tiles; no API key.
 
+## Algorithm playground
+The header's **Algorithm playground** button opens `/playground`, which serves `docs/viewer.html`. When the viewer can reach `GET /api/scenario` it adds a "Live demo" case (the root `input.txt` plus the live incidents, passed to the in-page engine as `events`, the JavaScript twin of `evac --events`) and loads it first; elsewhere it behaves as before.
+
 ## Sign-in
 `auth.js` checks `EMS_USER` / `EMS_PASSWORD_HASH` (scrypt) and issues a signed session cookie. A **Continue as demo operator** button (`POST /login/demo`) signs in without a password; it is on unless `DEMO_LOGIN=false`, and the server starts with only the demo button when no account is configured. `GET /login/options` tells the login page which methods are on.
 

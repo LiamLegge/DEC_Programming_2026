@@ -1944,12 +1944,47 @@ const Engine = (() => {
     return r.value;
   }
 
+  // Port of readEventsFile (evac --events): one live incident per line,
+  // "<minute> | road | A-B | Closed", "<minute> | shelter | Name | closed" or
+  // "<minute> | people | Node | 200". Names may contain spaces.
+  function readEvents(sc, lines) {
+    lines.forEach((raw, k) => {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) return;
+      const f = line.split("|").map((x) => x.trim());
+      const fail = (why) => { throw new Error(`Events line ${k + 1}: ${why}`); };
+      const minute = Number(f[1] !== undefined ? f[0] : NaN);
+      if (f.length !== 4 || !Number.isFinite(minute) || minute < 0) fail("expected '<minute> | <kind> | <target> | <value>'");
+      const ev = { time: Math.trunc(minute), target: f[2] };
+      const kind = f[1].toUpperCase();
+      if (kind === "ROAD") {
+        const r = sc.roadIndex(f[2]);
+        if (r < 0) fail(`unknown road '${f[2]}'`);
+        const c = parseCondition(f[3]);
+        if (!c) fail(`unknown road condition '${f[3]}'`);
+        Object.assign(ev, { type: "road", target: sc.roads[r].id, value: c.factor, label: c.label });
+      } else if (kind === "SHELTER") {
+        const id = sc.nodeId(f[2], false);
+        if (id < 0 || !sc.isShelter[id]) fail(`unknown shelter '${f[2]}'`);
+        Object.assign(ev, { type: "shelter", value: 0, label: "Closed" });
+      } else if (kind === "PEOPLE") {
+        if (sc.nodeId(f[2], false) < 0) fail(`unknown node '${f[2]}'`);
+        const n = Number(f[3]);
+        if (!Number.isFinite(n) || n < 1) fail(`expected a number of people, got '${f[3]}'`);
+        Object.assign(ev, { type: "population", value: n, label: `+${Math.trunc(n)} people` });
+      } else fail(`unknown kind '${f[1]}' (use road, shelter or people)`);
+      sc.events.push(ev);
+    });
+    sc.events.sort((x, y) => x.time - y.time);
+  }
+
   // ---------- main.cpp + report.cpp ----------
   const legArr = (l) => [l.road, l.from, l.to, l.enter, l.exit];
 
   // Runs the whole pipeline and returns the plan in the `evac --json` shape.
   function solve(text, name, options = {}) {
     const sc = parseScenario(text, name);
+    if (options.events) readEvents(sc, options.events); // like `evac --events FILE`
     if (options.overrides) Object.assign(sc, options.overrides); // e.g. { carAccess: 1 } for comparisons
     return solveParsed(sc, options);
   }
@@ -3200,14 +3235,47 @@ function writeSettings(values) {
   }
 }
 function modeOptions(extra = {}) {
-  return { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides: readSettings(), ...extra };
+  return { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides: readSettings(), events: caseEvents(current), ...extra };
 }
+// Live incidents from the EMS dashboard, in the `evac --events` line format.
+const caseEvents = (c) => (c.events && c.events.length ? c.events : undefined);
 function defaultsFor(text, name) {
   const sc = Engine.parseScenario(text, name);
   const d = {};
   for (const s of SETTINGS) d[s.key] = sc[s.key];
   return d;
 }
+// When the page is served by the demo's EMS server, its scenario (input.txt) and the
+// incidents reported on the dashboard become the first case. Elsewhere this does nothing.
+async function loadLiveDemo() {
+  try {
+    const r = await fetch("/api/scenario", { cache: "no-store" });
+    if (!r.ok) return null;
+    const live = await r.json();
+    FILES.live = { name: live.name, label: "Live demo data", text: live.text };
+    const lines = live.incidents.map((i) => `${i.minute} | ${i.kind} | ${i.target} | ${i.value}`);
+    const listed = live.incidents.map((i) => i.kind === "road" ? `road ${i.target} ${i.value} at min ${i.minute}`
+      : i.kind === "shelter" ? `shelter ${i.target} closed at min ${i.minute}` : `+${i.value} people at ${i.target} at min ${i.minute}`);
+    let c = CASES.find((x) => x.id === "live");
+    if (!c) { c = { id: "live", group: "Live demo", base: "live" }; CASES.unshift(c); }
+    Object.assign(c, {
+      name: `Live demo (${live.name}${lines.length ? ` + ${lines.length} incident${lines.length > 1 ? "s" : ""}` : ""})`,
+      events: lines,
+      tests: `The data the citizen site and EMS dashboard are using right now${listed.length ? `, with live incidents: ${listed.join("; ")}` : "; no incidents reported yet"}. Pick it again to reload.`,
+    });
+    return c;
+  } catch { return null; }
+}
+function fillCaseSelect() {
+  const sel = $("caseSel");
+  sel.innerHTML = "";
+  let group = null, og = null;
+  for (const c of CASES) {
+    if (c.group !== group) { group = c.group; og = document.createElement("optgroup"); og.label = group; sel.appendChild(og); }
+    og.appendChild(new Option(c.name, c.id));
+  }
+}
+
 function loadCase(c, run = true) {
   current = c;
   $("caseSel").value = c.id;
@@ -3686,7 +3754,7 @@ async function runCases() {
     const text = caseText(c), name = FILES[c.base].name;
     try {
       const overrides = { ...defaultsFor(text, name), ...(c.settings || {}) };
-      const p = Engine.solve(text, name, { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides });
+      const p = Engine.solve(text, name, { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides, events: caseEvents(c) });
       results.push({ c, p, tt: totals(p), checks: checksOf(p.reportText) });
     } catch (e) { results.push({ c, error: e.message }); }
     renderCases(results);
@@ -3816,12 +3884,11 @@ function renderRisk(r) {
 function init() {
   // Scenario picker, grouped like the test-case table.
   const sel = $("caseSel");
-  let group = null, og = null;
-  for (const c of CASES) {
-    if (c.group !== group) { group = c.group; og = document.createElement("optgroup"); og.label = group; sel.appendChild(og); }
-    og.appendChild(new Option(c.name, c.id));
-  }
-  sel.onchange = () => loadCase(CASES.find((c) => c.id === sel.value));
+  fillCaseSelect();
+  sel.onchange = async () => {
+    if (sel.value === "live") { await loadLiveDemo(); fillCaseSelect(); }
+    loadCase(CASES.find((c) => c.id === sel.value));
+  };
   // Sliders
   $("settings").innerHTML = SETTINGS.map((s) => `<div class="setting"><div class="lab">${s.label}<b id="val-${s.key}"></b></div>
     <input type="range" id="set-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" aria-label="${s.label}">${s.hint ? `<div class="hint">${s.hint}</div>` : ""}</div>`).join("");
@@ -3921,9 +3988,13 @@ function init() {
   window.addEventListener("resize", () => { resize(); draw(); });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (plan) { view = derive(plan); draw(); } });
 
-  loadCase(CASES[0]);
-  runCases();
+  loadCase(CASES[0], false);
   requestAnimationFrame(frame);
+  loadLiveDemo().then((live) => {
+    if (live) { fillCaseSelect(); loadCase(live, false); }
+    runPlanner();
+    runCases();
+  });
 }
 init();
 </script>

@@ -66,6 +66,14 @@ re-running the planner with `--events` (a bad one is rejected), then saved to
 `live/events.txt` (git-ignored). Both servers re-plan whenever that file or
 `input.txt` changes, so the citizen site picks up the new plan too.
 
+**Algorithm playground.** The dashboard's **Algorithm playground** button
+opens `docs/viewer.html` at `/playground`. Its first scenario, "Live demo", is
+the same `input.txt` plus the incidents reported on the dashboard, and the page
+re-runs the planner in the browser (a JavaScript port that gives identical
+plans and reports to `evac --events`). Press **Replay decisions** to step
+through every CCRP choice and re-plan, or **Play** to animate the evacuation.
+Pick "Live demo" again after reporting an incident to reload it.
+
 **Citizen routes.** Any location (device GPS, a searched address, a dropped
 pin or a picked town) is linked to the closest community that already has a
 planned escape route, or to an open shelter if one is closer. The route starts
@@ -80,6 +88,8 @@ not recalculate the plan for individual vehicle, tent or seat preferences.
 
 | Endpoint | Site | Purpose |
 |---|---|---|
+| `GET /api/scenario` | both | The scenario file text and live incidents (used by the playground) |
+| `GET /playground` | EMS only | The algorithm playground on the live data |
 | `GET /api/data` | both | Current plan (`evac --json` output plus `incidents`, `report`, `mapCenter`) |
 | `POST /api/route` | both | `{lat, lng, carType, ...}` → node sequence, shelter, arrival (and `ems` pickup) |
 | `POST /api/incidents` | EMS only | `{minute, kind: road\|shelter\|people, target, value}` → re-planned plan |

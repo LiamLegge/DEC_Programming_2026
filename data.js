@@ -343,6 +343,15 @@ async function handleApiRequest(req, res, live, { operator = false } = {}) {
     }
     return true;
   }
+  // The scenario file and live incidents, so the playground can re-run the plan step by step
+  if (pathname === "/api/scenario" && req.method === "GET") {
+    try {
+      sendJson(res, 200, { name: path.basename(SOURCE), text: fs.readFileSync(SOURCE, "utf8"), incidents: readIncidents() });
+    } catch (error) {
+      sendJson(res, 500, { error: error.message });
+    }
+    return true;
+  }
   if (pathname === "/api/route" && req.method === "POST") {
     return respond(async () => routeFor(live.current(), await readJsonBody(req)));
   }

@@ -15,7 +15,10 @@
         <span>EMS Operations Dashboard</span>
       </div>
       <span id="updated" class="updated" role="status">Loading…</span>
-      <form method="post" action="/logout"><button class="btn secondary" type="submit">Sign out</button></form>
+      <div class="header-actions">
+        <a class="btn secondary" href="/playground" target="_blank" rel="noopener">Algorithm playground</a>
+        <form method="post" action="/logout"><button class="btn secondary" type="submit">Sign out</button></form>
+      </div>
     </div>
   </header>
 
@@ -51,6 +54,7 @@
       </form>
       <p id="inc-status" class="status" role="status"></p>
       <ol id="incidents" class="incidents"></ol>
+      <p class="hint">To see how the planner made this plan, step by step, open the <a href="/playground" target="_blank" rel="noopener">algorithm playground</a>.</p>
       <button id="btn-clear" class="btn secondary" type="button" hidden>Clear all incidents</button>
 
       <h2>Map layers</h2>

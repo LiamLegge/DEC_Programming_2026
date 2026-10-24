@@ -1,7 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { handleApiRequest, loadData } = require("../../data");
+const { createLivePlan, handleApiRequest } = require("../../data");
 const { createAuth } = require("./auth");
 
 // Minimal .env loader (no dependencies); real environment variables win
@@ -13,7 +13,7 @@ try {
     }
   }
 } catch {
-  // no .env file; no key configured
+  // no .env file; EMS login settings must come from the environment
 }
 
 const auth = createAuth({
@@ -26,7 +26,8 @@ const auth = createAuth({
 const PUBLIC_FILES = new Set(["/login", "/login.js", "/styles.css"]);
 
 const root = path.join(__dirname, "site");
-const data = loadData();
+const live = createLivePlan();
+live.current(); // plan once at startup so a bad input file fails fast
 const port = Number(process.env.PORT) || 8100;
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -58,7 +59,7 @@ const server = http
       res.writeHead(303, { Location: "/" }).end();
       return;
     }
-    handleApiRequest(req, res, data).then((handled) => {
+    handleApiRequest(req, res, live, { operator: true }).then((handled) => {
       if (handled) return;
       serveStatic(req, res);
     }).catch((err) => {
@@ -97,9 +98,6 @@ function serveStatic(req, res) {
       if (err) {
         res.writeHead(404).end("Not found");
         return;
-      }
-      if (file === path.join(root, "config.js") && process.env.GOOGLE_MAPS_API_KEY) {
-        data = Buffer.concat([data, Buffer.from(`\nwindow.APP_CONFIG.GOOGLE_MAPS_API_KEY = ${JSON.stringify(process.env.GOOGLE_MAPS_API_KEY)};\n`)]);
       }
       res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
       res.end(data);

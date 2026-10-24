@@ -1,7 +1,7 @@
 (() => {
   const cfg = window.APP_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null, legs: null };
+  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null, legs: null, request: null, poll: null, center: null };
 
   const setStatus = (el, msg, err) => { el.textContent = msg; el.classList.toggle("error", !!err); };
 
@@ -12,10 +12,8 @@
     setStatus($("loc-status"), `Location set (${source}).`);
     $("btn-calc").disabled = false;
     if (state.map && moveMap) {
-      const pos = { lat, lng };
-      state.marker.setPosition(pos);
-      state.map.panTo(pos);
-      if (state.map.getZoom() < 15) state.map.setZoom(15);
+      state.marker.setLatLng([lat, lng]);
+      state.map.setView([lat, lng], Math.max(state.map.getZoom(), 15));
     }
   }
 
@@ -65,46 +63,64 @@
       openSeats,
     };
     setStatus($("route-status"), "Calculating…");
+    state.request = { carType: $("car").value, preferences };
     try {
-      const route = await fetchRoute(state.loc, $("car").value, preferences);
-      state.nodes = route.nodes;
-      state.idx = 0;
-      state.legs = null;
-      renderRoute(true);
-      state.legs = await fetchRoadLegs(state.nodes);
-      renderRoute(true);
-      setStatus(
-        $("route-status"),
-        `Planner route from ${route.origin} to ${route.shelter} (${route.plannedArrivalMin} min in ${route.scenario}). This scenario-wide route is not personalized navigation.`
-      );
+      await showRoute(await fetchRoute(state.loc, state.request.carType, preferences));
       startTracking();
+      startPolling();
     } catch (e) {
       setStatus($("route-status"), `Could not calculate route: ${e.message}`, true);
     }
   };
 
-  // Road geometry from the Google Routes API (Route.computeRoutes) between the planner's
-  // nodes: leg i runs from node i to node i+1. Returns null on failure.
+  async function showRoute(route, changed = false) {
+    state.nodes = route.nodes;
+    state.idx = 0;
+    state.legs = null;
+    renderRoute(true);
+    state.legs = await fetchRoadLegs(state.nodes);
+    renderRoute(true);
+    const plan = route.ems
+      ? `Stay where you are: an EMS van is planned to pick you up in ${route.origin} at minute ${route.ems.pickupMin} and bring you to ${route.shelter} by minute ${route.plannedArrivalMin}.`
+      : `Planner route from ${route.origin} to ${route.shelter} (arrival at minute ${route.plannedArrivalMin}).`;
+    setStatus($("route-status"), `${changed ? "Your route changed after a new incident. " : ""}${plan} This scenario-wide route is not personalized navigation.`);
+  }
+
+  // Operators can report incidents at any time; re-ask the planner and switch if the route changed
+  function startPolling() {
+    clearInterval(state.poll);
+    state.poll = setInterval(async () => {
+      if (!state.loc || !state.request) return;
+      try {
+        const route = await fetchRoute(state.loc, state.request.carType, state.request.preferences);
+        const ids = (nodes) => nodes.map((n) => n.id).join(",");
+        if (ids(route.nodes) !== ids(state.nodes)) await showRoute(route, true);
+      } catch (e) {
+        console.warn("Route refresh failed", e);
+      }
+    }, cfg.ROUTE_REFRESH_MS || 30000);
+  }
+
+  // Road geometry between the planner's nodes from the public OSRM router (OpenStreetMap
+  // data, no key): leg i runs from node i to node i+1. Legs that fail, and the leg from a
+  // muster point (the user's own position, which is not sent anywhere), stay straight.
   async function fetchRoadLegs(nodes) {
-    if (!state.map || nodes.length < 2 || nodes.length > 27) return null;
-    const pt = (p) => ({ lat: p.lat, lng: p.lng });
-    const num = (v) => (typeof v === "function" ? v() : v);
-    try {
-      const { Route } = await google.maps.importLibrary("routes");
-      const { routes } = await Route.computeRoutes({
-        origin: pt(nodes[0]),
-        destination: pt(nodes[nodes.length - 1]),
-        intermediates: nodes.slice(1, -1).map((n) => ({ location: pt(n) })),
-        travelMode: "DRIVING",
-        fields: ["legs"],
-      });
-      const legs = routes?.[0]?.legs;
-      if (!legs || legs.length !== nodes.length - 1) throw new Error("unexpected leg count");
-      return legs.map((leg) => leg.path.map((p) => ({ lat: num(p.lat), lng: num(p.lng) })));
-    } catch (e) {
-      console.warn("Routes API unavailable; drawing straight lines.", e);
-      return null;
-    }
+    if (!state.map || nodes.length < 2) return null;
+    const leg = async (a, b) => {
+      if (a.id === "muster-point" || b.id === "muster-point") return null;
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const coords = (await response.json()).routes?.[0]?.geometry?.coordinates;
+        return coords ? coords.map(([lng, lat]) => ({ lat, lng })) : null;
+      } catch (e) {
+        console.warn("Road geometry unavailable; drawing a straight line.", e);
+        return null;
+      }
+    };
+    const legs = await Promise.all(nodes.slice(1).map((n, i) => leg(nodes[i], n)));
+    return legs.map((path, i) => path || [nodes[i], nodes[i + 1]].map((p) => ({ lat: p.lat, lng: p.lng })));
   }
 
   function routePath() {
@@ -130,37 +146,20 @@
   function nodeIcon(i) {
     const last = i === state.nodes.length - 1;
     const done = i < state.idx;
-    return {
-      path: google.maps.SymbolPath.CIRCLE,
-      scale: 13,
-      fillColor: done ? "#8a8f98" : last ? "#1a7f37" : i === state.idx ? "#d97706" : "#0a5eb0",
-      fillOpacity: 1,
-      strokeColor: "#ffffff",
-      strokeWeight: 2,
-    };
+    const color = done ? "#8a8f98" : last ? "#1a7f37" : i === state.idx ? "#d97706" : "#0a5eb0";
+    return L.divIcon({ className: "route-node", html: `<span style="background:${color}">${i + 1}</span>`, iconSize: null });
   }
 
   function renderRoute(fit = false) {
     renderNodes();
     if (!state.map) return;
-    if (state.line) state.line.setMap(null);
-    state.nodeMarkers.forEach((m) => m.setMap(null));
-    state.nodeMarkers = [];
+    if (state.line) state.line.remove();
+    state.nodeMarkers.forEach((m) => m.remove());
     const path = routePath();
-    state.line = new google.maps.Polyline({ map: state.map, path, strokeColor: "#0a5eb0", strokeWeight: 5 });
-    state.nodeMarkers = state.nodes.map((n, i) => new google.maps.Marker({
-      map: state.map,
-      position: { lat: n.lat, lng: n.lng },
-      title: n.name || n.id,
-      icon: nodeIcon(i),
-      label: { text: String(i + 1), color: "#ffffff", fontWeight: "bold" },
-      zIndex: 10 + i,
-    }));
-    if (fit) {
-      const bounds = new google.maps.LatLngBounds();
-      path.forEach((p) => bounds.extend(p));
-      state.map.fitBounds(bounds, 60);
-    }
+    state.line = L.polyline(path, { color: "#0a5eb0", weight: 5 }).addTo(state.map);
+    state.nodeMarkers = state.nodes.map((n, i) => L.marker([n.lat, n.lng], { icon: nodeIcon(i), title: n.name || n.id, zIndexOffset: 1000 + i })
+      .addTo(state.map));
+    if (fit && path.length) state.map.fitBounds(path.map((p) => [p.lat, p.lng]), { padding: [40, 40] });
   }
 
   // Advance when the user reaches the next node
@@ -188,81 +187,88 @@
     }, null, { enableHighAccuracy: true });
   }
 
-  // Google Maps: pin, click-to-drop and place search
-  const KEY_STORE = "gmapsKey";
-  const getKey = () => cfg.GOOGLE_MAPS_API_KEY || localStorage.getItem(KEY_STORE) || "";
-
-  // Places API (New) autocomplete element replaces the plain search input
-  async function setupSearch(place) {
+  // Address search with OpenStreetMap's Nominatim geocoder (no key; runs only when asked)
+  async function searchAddress() {
+    const q = $("search").value.trim();
+    if (!q) return;
+    const box = $("search-results");
+    box.innerHTML = "<li>Searching…</li>";
     try {
-      await google.maps.importLibrary("places");
-      const old = $("search");
-      const el = new google.maps.places.PlaceAutocompleteElement({});
-      el.id = "search";
-      old.replaceWith(el);
-      const onSelect = async (ev) => {
-        const p = ev.placePrediction ? ev.placePrediction.toPlace() : ev.place;
-        await p.fetchFields({ fields: ["location"] });
-        if (!p.location) return;
-        place(p.location, "from search");
-        state.map.panTo(p.location);
-        state.map.setZoom(16);
-      };
-      el.addEventListener("gmp-select", onSelect);
-      el.addEventListener("gmp-placeselect", onSelect);
-    } catch (e) {
-      $("search").placeholder = "Search unavailable: enable Places API (New)";
-      console.error(e);
-    }
-  }
-
-  window.initMap = async () => {
-    $("map").innerHTML = "";
-    $("keybox").hidden = true;
-    let start = state.loc;
-    if (!start) {
-      try {
-        const response = await fetch(`${cfg.API_BASE_URL}/data`);
-        if (!response.ok) throw new Error(`Data API error ${response.status}`);
-        start = (await response.json()).mapCenter;
-      } catch (error) {
-        setStatus($("loc-status"), `Could not load location data: ${error.message}`, true);
-        $("map").innerHTML = '<p class="map-fallback">Location data could not be loaded. Check that the site server is running.</p>';
-        return;
+      const c = state.center;
+      const params = new URLSearchParams({ format: "json", limit: "5", q });
+      if (c) params.set("viewbox", `${c.lng - 1},${c.lat + 0.7},${c.lng + 1},${c.lat - 0.7}`);
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { headers: { "Accept-Language": "en" } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const results = await response.json();
+      box.innerHTML = "";
+      if (!results.length) box.innerHTML = "<li>No matches. Try the town list or drop a pin.</li>";
+      for (const r of results) {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = r.display_name;
+        b.onclick = () => { box.innerHTML = ""; placePin(Number(r.lat), Number(r.lon), "from search"); };
+        li.appendChild(b);
+        box.appendChild(li);
       }
+    } catch (e) {
+      box.innerHTML = "";
+      const li = document.createElement("li");
+      li.textContent = `Search unavailable (${e.message}). Use the town list or drop a pin.`;
+      box.appendChild(li);
     }
-    state.map = new google.maps.Map($("map"), { center: start, zoom: state.loc ? 15 : 12 });
-    state.marker = new google.maps.Marker({ map: state.map, position: start, draggable: true, visible: !!state.loc });
-    const place = (latLng, src) => { state.marker.setVisible(true); state.marker.setPosition(latLng); setLocation(latLng.lat(), latLng.lng(), src, false); };
-    state.map.addListener("click", (e) => place(e.latLng, "pin dropped"));
-    state.marker.addListener("dragend", (e) => place(e.latLng, "pin moved"));
+  }
+  $("btn-search").onclick = searchAddress;
+  $("search").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); searchAddress(); } });
 
-    setupSearch(place);
-  };
-
-  // Invalid key / disabled API
-  window.gm_authFailure = () => {
-    localStorage.removeItem(KEY_STORE);
-    $("map").innerHTML = '<p class="map-fallback">Google rejected the API key. Check it and that Maps JavaScript API and Places API are enabled.</p>';
-    $("keybox").hidden = false;
-  };
-
-  function loadMaps(key) {
-    const s = document.createElement("script");
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&loading=async&callback=initMap`;
-    s.async = true;
-    document.head.appendChild(s);
+  function placePin(lat, lng, source) {
+    if (state.marker) state.marker.setOpacity(1);
+    setLocation(lat, lng, source);
   }
 
-  $("btn-key").onclick = () => {
-    const k = $("keyinput").value.trim();
-    if (!k) return;
-    localStorage.setItem(KEY_STORE, k);
-    $("keybox").hidden = true;
-    loadMaps(k);
-  };
+  // Map (Leaflet + OpenStreetMap tiles; no API key needed): pin, click-to-drop, town list
+  function initMap(center) {
+    if (typeof L === "undefined") {
+      $("map").innerHTML = '<p class="map-fallback">The map library could not be loaded (offline?). Choose your town from the list instead.</p>';
+      return;
+    }
+    $("map").innerHTML = "";
+    const start = state.loc || center;
+    state.map = L.map("map").setView([start.lat, start.lng], state.loc ? 15 : 11);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(state.map);
+    state.marker = L.marker([start.lat, start.lng], { draggable: true, opacity: state.loc ? 1 : 0, title: "Your location" }).addTo(state.map);
+    state.map.on("click", (e) => { state.marker.setLatLng(e.latlng); placePin(e.latlng.lat, e.latlng.lng, "pin dropped"); });
+    state.marker.on("dragend", () => { const p = state.marker.getLatLng(); placePin(p.lat, p.lng, "pin moved"); });
+  }
 
-  if (getKey()) loadMaps(getKey());
-  else $("keybox").hidden = false;
+  // One load of the plan gives the map centre and the town list
+  (async () => {
+    try {
+      const response = await fetch(`${cfg.API_BASE_URL}/data`);
+      if (!response.ok) throw new Error(`Data API error ${response.status}`);
+      const plan = await response.json();
+      state.center = plan.mapCenter;
+      const towns = plan.nodes.filter((n) => Number.isFinite(n.lat) && Number.isFinite(n.lon))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      for (const town of towns) {
+        const option = document.createElement("option");
+        option.value = `${town.lat},${town.lon}`;
+        option.textContent = town.name;
+        $("town").appendChild(option);
+      }
+      $("town").addEventListener("change", () => {
+        if (!$("town").value) return;
+        const [lat, lng] = $("town").value.split(",").map(Number);
+        placePin(lat, lng, `centre of ${$("town").selectedOptions[0].textContent}`);
+      });
+      initMap(plan.mapCenter);
+    } catch (error) {
+      setStatus($("loc-status"), `Could not load location data: ${error.message}`, true);
+      $("map").innerHTML = '<p class="map-fallback">Location data could not be loaded. Check that the site server is running.</p>';
+    }
+  })();
   requestDeviceLocation();
 })();

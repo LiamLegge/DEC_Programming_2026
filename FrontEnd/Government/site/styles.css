@@ -78,3 +78,18 @@ body.ems { display: flex; flex-direction: column; height: 100vh; }
 .sw { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1px solid #0006; }
 .sw.ring { background: #0a5eb033; border: 2px solid #0a5eb0; }
 .grad { width: 40px; height: 12px; flex: none; background: linear-gradient(90deg, #00f, #0ff, #0f0, #ff0, #f00); }
+.line { width: 22px; height: 4px; flex: none; border-radius: 2px; }
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 8px; font-size: .9rem; }
+.summary dt { color: #555; }
+.summary dd { margin: 0; font-weight: 700; }
+.summary dd.bad { color: #b00020; }
+.incident-form label { display: block; margin: 6px 0; }
+.incident-form .row label { margin: 0; }
+.incident-form [hidden] { display: none; }
+.incidents { padding-left: 0; list-style: none; font-size: .9rem; }
+.incidents li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; background: var(--ns-grey); border-left: 4px solid #c62828; padding: 6px 8px; margin-bottom: 6px; }
+.incidents button { background: none; border: 0; color: var(--ns-blue); cursor: pointer; font: inherit; text-decoration: underline; padding: 0; flex: none; }
+.heat-canvas { pointer-events: none; }
+.count-label span, .ems-badge span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; color: #fff; }
+.count-label span { transform: translate(-50%, 16px); padding: 2px 6px; border: 1px solid #222; border-radius: 3px; font-size: 12px; }
+.ems-badge span { width: 26px; height: 26px; line-height: 22px; text-align: center; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #0006; }

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Evacuation Route Finder | Province of Nova Scotia</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -31,17 +32,17 @@
       <h2 id="s1"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg>1. Your location</h2>
       <p id="loc-status" class="status" role="status">Waiting for location permission…</p>
       <label for="search" id="search-label">Search an address or place</label>
-      <input id="search" type="text" placeholder="e.g. 1723 Hollis St, Halifax">
+      <div class="search-row">
+        <input id="search" type="text" placeholder="e.g. 52 King St, Bridgewater">
+        <button id="btn-search" class="btn secondary" type="button">Search</button>
+      </div>
+      <ul id="search-results" class="search-results"></ul>
       <p class="hint">Or click the map / drag the pin to set your exact position.</p>
+      <label for="town">Or choose your community</label>
+      <select id="town"><option value="">Select a town…</option></select>
       <div class="row">
         <label>Latitude <input id="lat" type="text" readonly></label>
         <label>Longitude <input id="lng" type="text" readonly></label>
-      </div>
-      <div id="keybox" class="confirm" hidden>
-        <p><strong>Google Maps API key needed.</strong> Create one at <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a> (enable <em>Maps JavaScript API</em> and <em>Places API</em>), then paste it here. It is stored only in this browser.</p>
-        <label for="keyinput">API key</label>
-        <input id="keyinput" type="text" autocomplete="off">
-        <button id="btn-key" class="btn">Save key and load map</button>
       </div>
 
       <h2 id="s2"><svg class="ico" viewBox="0 0 24 24"><path d="M18.9 6a2 2 0 0 0-1.9-1.4H7A2 2 0 0 0 5.1 6L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6ZM7 6.6h10l1.3 3.4H5.7L7 6.6ZM7.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>2. Vehicle type</h2>
@@ -51,7 +52,7 @@
         <option value="suv">SUV / truck (4 person, off-roading)</option>
         <option value="van">Van (6 person)</option>
         <option value="motorcycle">Motorcycle (2 person)</option>
-        <option value="none">No vehicle (on foot)</option>
+        <option value="none">No vehicle (EMS pickup)</option>
       </select>
 
       <h2 id="s3">3. Evacuation needs</h2>
@@ -70,12 +71,12 @@
 
       <h2><svg class="ico" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Z"/></svg>4. Route</h2>
       <button id="btn-calc" class="btn primary" disabled>Calculate path</button>
-      <p class="hint">The route follows a convoy assigned by the current planner scenario. Your preferences are validated and returned with the route; the planner does not yet reassign convoys based on them.</p>
+      <p class="hint">The route follows a convoy (or, without a vehicle, an EMS pickup) assigned by the live planner. If officials report a road or shelter closure, the route updates automatically. Your other preferences are validated and returned with the route; the planner does not yet reassign convoys based on them.</p>
       <p id="route-status" class="status" role="status"></p>
     </section>
 
     <section class="card">
-      <div id="map" class="map" aria-label="Map"><p class="map-fallback">Map will load once a Google Maps API key is provided.</p></div>
+      <div id="map" class="map" aria-label="Map"><p class="map-fallback">Loading map…</p></div>
       <h2><svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v2H3V5Zm4 0h14v2H7V5ZM3 11h2v2H3v-2Zm4 0h14v2H7v-2ZM3 17h2v2H3v-2Zm4 0h14v2H7v-2Z"/></svg>Escape route</h2>
       <ol id="nodes" class="nodes"></ol>
     </section>
@@ -88,6 +89,7 @@
 
   <footer class="site-footer"><div class="wrap">DEC Programming Competition 2026 &middot; Styled after the Nova Scotia government web look</div></footer>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>

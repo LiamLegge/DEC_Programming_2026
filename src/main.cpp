@@ -1,6 +1,6 @@
 // main.cpp - Command-line entry point for the DEC 2026 evacuation planner.
 //
-// Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]
+// Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--events FILE] [--foresight] [--bpr]
 //             [--simulate N [--seed S] [--types wildfire,flood,hurricane]]
 //             [--risk-aware [--learn-runs N] [--tune-runs N] [--test-runs N]]
 //
@@ -26,7 +26,7 @@ namespace {
 
 void usage() {
     // Keep CLI help in one place so invalid arguments and --help agree.
-    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]\n"
+    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--events FILE] [--foresight] [--bpr]\n"
                  "            [--simulate N [--seed S] [--types wildfire,flood,hurricane]]\n"
                  "  --simulate N       also run N randomized disasters of each type and write\n"
                  "                     <scenario>_disasters.txt (vulnerable zones + action plan)\n"
@@ -37,6 +37,8 @@ void usage() {
                  "                     plan with the weights if they generalise\n"
                  "  --learn-runs N, --tune-runs N, --test-runs N   runs per disaster type (30, 15, 30)\n"
                  "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
+                 "  --events FILE      add live incidents, one per line: '<minute> | road | A-B | Closed',\n"
+                 "                     '<minute> | shelter | <name> | closed' or '<minute> | people | <node> | <n>'\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
                  "Team assumptions can be set in the scenario file: CAR_OCCUPANCY (6), CAR_ACCESS (85%),\n"
@@ -47,7 +49,7 @@ void usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string inputPath, outputPath, jsonPath;
+    std::string inputPath, outputPath, jsonPath, eventsPath;
     PlannerOptions opt;
     SimOptions sim;
     bool simulate = false, riskAware = false;
@@ -57,6 +59,7 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         if (a == "-o" && i + 1 < argc) outputPath = argv[++i];
         else if (a == "--json" && i + 1 < argc) jsonPath = argv[++i];
+        else if (a == "--events" && i + 1 < argc) eventsPath = argv[++i];
         else if (a == "--foresight") opt.foresight = true;
         else if (a == "--simulate" && i + 1 < argc) { simulate = true; sim.runs = std::max(1, std::atoi(argv[++i])); }
         else if (a == "--seed" && i + 1 < argc) sim.seed = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
@@ -88,6 +91,7 @@ int main(int argc, char** argv) {
 
     try {
         Scenario sc = parseScenario(inputPath);
+        if (!eventsPath.empty()) readEventsFile(sc, eventsPath);
 
         // Optional learning is done before the scenario plan; only weights that
         // generalize to held-out disasters are passed to the planner.

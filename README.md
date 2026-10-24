@@ -21,6 +21,7 @@ to `scenarios/initial_report.txt`.
 | Option | Effect |
 |---|---|
 | `-o file.txt` | Report path |
+| `--events FILE` | Add live incidents, one per line: `30 \| road \| A-B \| Closed`, `30 \| shelter \| Name \| closed`, `30 \| people \| Town \| 200` |
 | `--json plan.json` | Also write the plan as JSON (the viewer can load it) |
 | `--foresight` | Know every event at the start instead of reacting when it happens |
 | `--bpr` | Roads slow down as they fill |
@@ -34,14 +35,38 @@ Run `npm start` for the citizen route finder, `npm run start:ems` for the
 authenticated operations dashboard, or `npm run start:all` for both. Each
 server runs the planner on the root `input.txt` scenario and serves its JSON
 plan to the browser; the dashboard displays the planner's population,
-shelter assignments, EMS positions, stranded groups, and convoy routes. The
-citizen route finder uses a planned convoy route from the nearest evacuation
-zone. It does not recalculate the scenario plan for individual vehicle, tent,
-or seat preferences.
+shelter assignments, EMS positions, stranded groups, and convoy routes.
 
-Set `EVAC_BINARY` to an existing planner executable, or place one at
-`build/evac`. If neither is present, the server compiles the C++ planner with
-`g++` on startup.
+**Live incidents.** EMS operators report road closures or slowdowns, shelter
+closures and extra people from the dashboard. Each incident is checked by
+re-running the planner with `--events` (a bad one is rejected), then saved to
+`live/events.txt` (git-ignored). Both servers re-plan whenever that file or
+`input.txt` changes, so the citizen site picks up the new plan too.
+
+**Citizen routes.** The route finder uses a planned convoy route from the
+nearest evacuation zone. With "No vehicle", it shows the EMS pickup the
+planner scheduled for that zone (pickup minute, shelter, arrival). An open
+route re-checks every 30 s and switches if an incident changed it. People can
+also pick their community from a list instead of sharing their location. It does
+not recalculate the plan for individual vehicle, tent or seat preferences.
+
+| Endpoint | Site | Purpose |
+|---|---|---|
+| `GET /api/data` | both | Current plan (`evac --json` output plus `incidents`, `report`, `mapCenter`) |
+| `POST /api/route` | both | `{lat, lng, carType, ...}` → node sequence, shelter, arrival (and `ems` pickup) |
+| `POST /api/incidents` | EMS only | `{minute, kind: road\|shelter\|people, target, value}` → re-planned plan |
+| `DELETE /api/incidents/:i`, `DELETE /api/incidents` | EMS only | Remove one incident, or clear all |
+
+**Maps need no API key.** Both sites use [Leaflet](https://leafletjs.com/)
+with OpenStreetMap tiles. The citizen site searches addresses with
+OpenStreetMap's Nominatim and draws road shapes between the planner's nodes
+with the public OSRM router (straight lines if it is unreachable). These free
+public services are fine for a demo; a real deployment would host its own tile,
+geocoding and routing servers.
+
+The servers use `EVAC_BINARY` if set, else `build/evac(.exe)` if it is newer
+than `src/`, else they compile the C++ planner with `g++` on startup.
+`LIVE_EVENTS` overrides the incidents file path.
 
 ## Test cases
 

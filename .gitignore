@@ -8,3 +8,6 @@ scenarios/*_report.txt
 # Front ends (Node)
 .env
 node_modules/
+
+# Live incidents written by the EMS dashboard
+live/

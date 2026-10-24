@@ -19,3 +19,12 @@ Scenario parseScenario(const std::string& path);
 // `factor` is a multiplier of nominal capacity (0 means closed, 1 means
 // normal capacity); explicit percentages are converted to fractions.
 bool parseCondition(const std::string& text, double& factor, std::string& label);
+
+// Adds live incidents from `path` to `sc.events`, one per line:
+//   <minute> | road | <road id, e.g. "A-B"> | <condition, e.g. Closed or 50%>
+//   <minute> | shelter | <shelter name> | closed
+//   <minute> | people | <node name> | <number of people>
+// Names may contain spaces, which the free-text event forms cannot. Blank lines
+// and lines starting with '#' are skipped. Throws std::runtime_error naming the
+// line if a field is unknown, so a caller can reject a bad incident.
+void readEventsFile(Scenario& sc, const std::string& path);

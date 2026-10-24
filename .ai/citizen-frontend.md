@@ -5,25 +5,25 @@ AI-assisted (GitHub Copilot). Static web app for the public to get an evacuation
 ## Files
 - `index.html` – page structure, Nova Scotia–style header (navy, yellow accent), banner, two cards.
 - `styles.css` – theme variables (navy `#003c71`, blue `#0a5eb0`, yellow `#ffc20e`, light blue/grey). Palette and icons are approximations (inline SVG), not copied assets.
-- `config.js` – Optional Google Maps key, API base URL, mock toggle, arrival radius.
+- `config.js` – API base URL, arrival radius.
 - `app.js` – all logic, no build step or dependencies.
 
 ## Architecture
-Plain HTML/CSS/JS served over HTTPS (geolocation requires it). A single `state` object holds location, node list, current index and map objects. Google Maps loads only if a key is set; otherwise manual coordinates + node list still work.
+Plain HTML/CSS/JS served over HTTPS (geolocation requires it). A single `state` object holds location, node list, current index and map objects. The map is Leaflet with OpenStreetMap tiles (no API key); if the library cannot load, the town list and node list still work.
 
 ## Workflow
 1. On page load the browser's native permission prompt for location is triggered automatically (`requestDeviceLocation`).
-2. If allowed, the pin moves to the device position and the lat/lng fields (read-only) update. If denied, the user searches an address (Places API (New) `PlaceAutocompleteElement`) or clicks the map / drags the pin.
+2. If allowed, the pin moves to the device position and the lat/lng fields (read-only) update. If denied, the user searches an address (Nominatim), picks a town, or clicks the map / drags the pin.
 3. Any pin change calls `setLocation`, which stores the coordinates and enables **Calculate path**. There is no separate confirm step; the pin position is used directly.
-4. User selects vehicle type. `fetchRoute` POSTs `{lat, lng, carType}` to `{API_BASE_URL}/route`, expecting `{nodes:[{id,name,lat,lng}]}`. With `USE_MOCK_API: true` it returns fake nodes.
+4. User selects vehicle type. `fetchRoute` POSTs `{lat, lng, carType, ...preferences}` to `{API_BASE_URL}/route`, which answers from the live planner with `{nodes:[{id,name,lat,lng}], origin, shelter, plannedArrivalMin}`. With "No vehicle" the answer also has `ems: {pickupMin, vehicle}` and the page says to wait for the EMS van. Every 30 s the page asks again and redraws if an incident changed the route. A "choose your community" list also sets the location, so the page works without a Maps key.
 5. Nodes render as an ordered list (current highlighted, passed struck through) and as a polyline on the map.
 6. `watchPosition` tracks the user; within `ARRIVAL_RADIUS_M` (haversine) of the current node the index advances and the route redraws. The final node shows a safe-zone message.
 
-## Google Maps API key via `.env`
-Copy `FrontEnd/Citizen/.env.example` to `FrontEnd/Citizen/.env` and set `GOOGLE_MAPS_API_KEY=...`. `.env` is git-ignored. `serve.js` loads it at startup (small built-in parser) and appends the key to the served `config.js`, so the browser gets it as `APP_CONFIG.GOOGLE_MAPS_API_KEY` and the prompt box is skipped. Restart `npm start` after editing. Note the key is visible to anyone using the page (inherent to the Maps JS API), so restrict it in Google Cloud by HTTP referrer (e.g. `http://localhost:*`) and to Maps JavaScript + Places APIs.
-
-## Fallback: in-page key prompt
-Pin, click-to-drop and search all need a key with **Maps JavaScript API** and **Places API (New)** enabled (the legacy Places API is not available to new projects and produces "This page can't load Google Maps correctly"). If none is in `config.js` or `localStorage` (`gmapsKey`), an in-page box asks for one, saves it in the browser and loads the map. `gm_authFailure` clears a rejected key and re-prompts. Without a key there is no way to set a location.
+## Map, search and road shapes (no API key)
+- **Map:** Leaflet 1.9.4 from unpkg with OpenStreetMap tiles. Click the map or drag the pin to set a location.
+- **Search:** typing an address and pressing Search (or Enter) asks OpenStreetMap's Nominatim geocoder, biased to the scenario area, and lists up to five matches to pick from. It runs only on request, as Nominatim's usage policy asks.
+- **Road shapes:** each leg between planner nodes is fetched from the public OSRM router (`router.project-osrm.org`). A failed leg, and the leg from a muster point (the user's own position, never sent out), is drawn straight.
+- These are free public services suited to a demo; a real deployment would host its own tiles, geocoder and router.
 
 ## Run (Windows, macOS, Linux)
 Requires Node.js 16+. From `FrontEnd/Citizen`:

@@ -1,7 +1,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { handleApiRequest, loadData } = require("../../data");
+const { createLivePlan, handleApiRequest } = require("../../data");
 
 // Minimal .env loader (no dependencies); real environment variables win
 try {
@@ -12,11 +12,12 @@ try {
     }
   }
 } catch {
-  // no .env file; the page will prompt for a key instead
+  // no .env file; defaults are used
 }
 
 const root = path.join(__dirname, "site");
-const data = loadData();
+const live = createLivePlan();
+live.current(); // plan once at startup so a bad input file fails fast
 const port = Number(process.env.PORT) || 8000;
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -30,7 +31,7 @@ const types = {
 
 const server = http
   .createServer((req, res) => {
-    handleApiRequest(req, res, data).then((handled) => {
+    handleApiRequest(req, res, live).then((handled) => {
       if (handled) return;
       serveStatic(req, res);
     }).catch((err) => {
@@ -52,9 +53,6 @@ function serveStatic(req, res) {
       if (err) {
         res.writeHead(404).end("Not found");
         return;
-      }
-      if (file === path.join(root, "config.js") && process.env.GOOGLE_MAPS_API_KEY) {
-        data = Buffer.concat([data, Buffer.from(`\nwindow.APP_CONFIG.GOOGLE_MAPS_API_KEY = ${JSON.stringify(process.env.GOOGLE_MAPS_API_KEY)};\n`)]);
       }
       res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
       res.end(data);

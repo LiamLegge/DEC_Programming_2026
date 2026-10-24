@@ -4,9 +4,9 @@ dropped map pin), finds the nearest planner node, and displays a convoy route
 already assigned from the closest evacuation zone.
 
 The route is part of the scenario-wide plan; vehicle type, tent, and spare-seat
-preferences are not personalized by the current planner. The map requires a
-Google Maps JavaScript API key. Set GOOGLE_MAPS_API_KEY in FrontEnd/Citizen/.env
-or enter a key in the page.
+preferences are not personalized by the current planner. The map uses Leaflet
+with OpenStreetMap tiles, Nominatim for address search and the public OSRM
+router for road shapes, so no API key is needed.
 
 Run from the repository root with `npm start` for the citizen site or
 `npm run start:all` for both sites. The server uses EVAC_BINARY when configured,

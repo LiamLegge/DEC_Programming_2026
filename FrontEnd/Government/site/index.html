@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EMS Operations Dashboard | Province of Nova Scotia</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="ems">
@@ -20,6 +21,38 @@
 
   <main class="ems-layout">
     <aside class="panel card">
+      <h2>Current plan</h2>
+      <dl id="summary" class="summary"><dt>Status</dt><dd>Loading…</dd></dl>
+
+      <h2>Live incidents</h2>
+      <p class="hint">Report what is happening on the ground. The planner re-plans every trip that has not started yet, and both sites switch to the new plan.</p>
+      <form id="incident-form" class="incident-form">
+        <div class="row">
+          <label>Minute <input id="inc-minute" type="number" min="0" max="10000" step="1" value="0" required></label>
+          <label>Type
+            <select id="inc-kind">
+              <option value="road">Road condition</option>
+              <option value="shelter">Shelter closed</option>
+              <option value="people">More people at a town</option>
+            </select>
+          </label>
+        </div>
+        <label><span id="inc-target-label">Road</span> <select id="inc-target" required></select></label>
+        <label id="inc-condition-group">Condition
+          <select id="inc-condition">
+            <option value="Closed">Closed</option>
+            <option value="Hazardous (25%)">Hazardous (25%)</option>
+            <option value="Reduced (50%)">Reduced (50%)</option>
+            <option value="Normal">Normal (reopened)</option>
+          </select>
+        </label>
+        <label id="inc-people-group" hidden>People <input id="inc-people" type="number" min="1" step="1" value="50"></label>
+        <button id="btn-incident" class="btn" type="submit">Re-plan with incident</button>
+      </form>
+      <p id="inc-status" class="status" role="status"></p>
+      <ol id="incidents" class="incidents"></ol>
+      <button id="btn-clear" class="btn secondary" type="button" hidden>Clear all incidents</button>
+
       <h2>Map layers</h2>
       <label class="toggle"><input type="checkbox" id="L-shelters" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg> Shelter locations</label>
       <label class="toggle"><input type="checkbox" id="L-heat" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3Zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.300 5 8s1.300 3 3 3Zm0 2c-2.300 0-7 1.200-7 3.500V19h14v-2.500C15 14.200 10.300 13 8 13Zm8 0c-.3 0-.6.1-1 .1 1.200.8 2 2 2 3.400V19h6v-2.500c0-2.300-4.700-3.500-7-3.500Z"/></svg> Evacuation population heatmap</label>
@@ -38,15 +71,19 @@
         <li><span class="grad"></span> Evacuation population by town (low to high)</li>
         <li><span class="sw" style="background:#d81b60;border-radius:50%"></span> People not assigned to a route</li>
         <li>EMS markers show vehicles stationed by the planner</li>
+        <li><span class="line" style="background:#6b7280"></span> Road in the planner network</li>
+        <li><span class="line" style="background:#c62828"></span> Road closed by an incident</li>
+        <li><span class="line" style="background:#ef6c00"></span> Road slowed by an incident</li>
       </ul>
 
       <button id="btn-refresh" class="btn secondary">Refresh now</button>
       <p id="status" class="status" role="status"></p>
     </aside>
 
-    <section id="map" class="ems-map" aria-label="Map"><p class="map-fallback">Loading map… If this stays, check <code>GOOGLE_MAPS_API_KEY</code> in <code>.env</code>.</p></section>
+    <section id="map" class="ems-map" aria-label="Map"><p class="map-fallback">Loading map…</p></section>
   </main>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>

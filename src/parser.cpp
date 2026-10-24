@@ -633,3 +633,48 @@ Scenario parseScenario(const std::string& path) {
     }
     return sc;
 }
+
+// ---------------- Live incidents (--events FILE) ----------------
+
+void readEventsFile(Scenario& sc, const std::string& path) {
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("Cannot open events file " + path);
+    std::string line;
+    for (int lineNo = 1; std::getline(in, line); ++lineNo) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> f = split(line, '|');
+        for (std::string& s : f) s = trim(s);
+        auto fail = [&](const std::string& why) {
+            throw std::runtime_error("Events file line " + std::to_string(lineNo) + ": " + why);
+        };
+        double minute = 0;
+        if (f.size() != 4 || !toDouble(f[0], minute) || minute < 0) fail("expected '<minute> | <kind> | <target> | <value>'");
+        Event ev;
+        ev.time = static_cast<int>(minute);
+        ev.target = f[2];
+        const std::string kind = upper(f[1]);
+        if (kind == "ROAD") {
+            int r = sc.roadIndex(f[2]);
+            if (r < 0) fail("unknown road '" + f[2] + "'");
+            ev.type = EventType::RoadCondition;
+            ev.target = sc.roads[r].id;
+            if (!parseCondition(f[3], ev.value, ev.label)) fail("unknown road condition '" + f[3] + "'");
+        } else if (kind == "SHELTER") {
+            int s = sc.nodeId(f[2], false);
+            if (s < 0 || !sc.isShelter[s]) fail("unknown shelter '" + f[2] + "'");
+            ev.type = EventType::ShelterClosure;
+            ev.label = "Closed";
+        } else if (kind == "PEOPLE") {
+            if (sc.nodeId(f[2], false) < 0) fail("unknown node '" + f[2] + "'");
+            if (!toDouble(f[3], ev.value) || ev.value < 1) fail("expected a number of people, got '" + f[3] + "'");
+            ev.type = EventType::PopulationChange;
+            ev.label = "+" + std::to_string(static_cast<long>(ev.value)) + " people";
+        } else {
+            fail("unknown kind '" + f[1] + "' (use road, shelter or people)");
+        }
+        sc.events.push_back(ev);
+    }
+    std::stable_sort(sc.events.begin(), sc.events.end(),
+                     [](const Event& x, const Event& y) { return x.time < y.time; });
+}

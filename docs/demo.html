@@ -89,6 +89,9 @@ h1 .warn { color: var(--hazard); }
 .lbl::before { display: none; }
 .lbl small { color: var(--muted); font-weight: 500; }
 .roadreal { transition: stroke-dashoffset 2.6s ease, opacity .8s; }
+#map .leaflet-overlay-pane, #map .leaflet-tooltip-pane { transition: opacity .5s ease; }
+#map.flying .leaflet-overlay-pane, #map.flying .leaflet-tooltip-pane { opacity: 0; transition: none; }
+#map.nolabels .nodelbl { display: none; }
 .photo { transition: opacity 1.6s ease; filter: brightness(.8) saturate(.9); }
 .leaflet-control-attribution { background: rgba(5, 5, 5, .7) !important; color: var(--muted) !important; }
 .leaflet-control-attribution a { color: var(--muted) !important; }
@@ -377,7 +380,7 @@ body.hidebrand .chapters { opacity: 0; }
         <h3>Emergency services <em>· run the evacuation</em></h3>
         <ul><li>A secure overview of the whole evacuation.</li>
           <li>Layers for shelters, EMS vehicles, planned shelter use, people needing help and convoy routes.</li>
-          <li>Log live incidents (road closures, shelter overflows, extra people) and re-plan on the spot.</li></ul></div>
+          <li>Simulate live incidents (road closures, shelter overflows, extra people) and re-plan on the spot.</li></ul></div>
     </div>
   </section>
 
@@ -753,7 +756,7 @@ function drawModel() {
         : L.circleMarker([n.lat, n.lon], { radius: 4, color: "#a3a3a3", fillColor: "#a3a3a3", fillOpacity: 1, weight: 1 });
     const name = n.name.replace(/ \(.*\)/, "");
     const sub = zone ? `${n.population.toLocaleString()} people` : shelter ? `${n.capacity.toLocaleString()} places` : "junction";
-    m.bindTooltip(`${name}<br><small>${sub}</small>`, { permanent: true, direction: "right", offset: [8, 0], className: "lbl" });
+    m.bindTooltip(`${name}<br><small>${sub}</small>`, { permanent: true, direction: "right", offset: [8, 0], className: "lbl nodelbl" });
     m.addTo(map); model.push(m);
   });
 }
@@ -765,18 +768,29 @@ const setCaption = (k, h, p, legend) => {
     caption.style.opacity = 1;
   }, 250);
 };
+// Leaflet scales drawn lines and labels with CSS during a fly, so they balloon
+// until the zoom ends; hide them while flying and fade them back in after.
+function flyQuiet(bounds, opts) {
+  const box = map.getContainer();
+  const land = () => box.classList.remove("flying");
+  box.classList.add("flying");
+  map.once("moveend", land);
+  setTimeout(land, (opts.duration || 1) * 1000 + 400);  // no moveend if the map was already there
+  map.flyToBounds(bounds, opts);
+}
+const showLabels = on => map.getContainer().classList.toggle("nolabels", !on);
 const MAP_STEPS = [
   () => { showPhoto(true); map.flyTo([45.0, -63.4], 7, { duration: 1.2 });
     setCaption("Where", "Nova Scotia, Canada", "We built the model on a real place: Liam's test area on the South Shore."); },
   () => { showPhoto(true); map.flyToBounds(townBounds(), { duration: 3.2, padding: [80, 80] });
     setCaption("Test area", "Bridgewater & the LaHave River", "14,720 residents across eight communities (2021 census). The river splits the town; only a few bridges cross it."); },
-  () => { showPhoto(false); drawRealRoads(); map.flyToBounds(townBounds(), { duration: 1, padding: [80, 80] });
+  () => { showPhoto(false); drawRealRoads(); flyQuiet(townBounds(), { duration: 1, padding: [80, 80] });
     setCaption("Real roads", "Highways, arterials and the bridges", "Road shapes and travel times from OpenStreetMap. Capacity estimated from the road type.",
       `<div class="legend"><span><i style="background:#f59e0b"></i>Hwy 103 · 2,000/h</span><span><i style="background:#fbbf24"></i>Arterial · 1,200+/h</span><span><i style="background:#a3a3a3"></i>Collector · 900/h</span><span><i style="background:#737373"></i>Local · 600/h</span></div>`); },
-  () => { showPhoto(false); drawModel(); map.flyToBounds(allBounds(), { duration: 2.4, padding: [60, 60] });
+  () => { showPhoto(false); drawModel(); showLabels(false); flyQuiet(allBounds(), { duration: 2.4, padding: [60, 60] });
     setCaption("Our model", "8 zones · 7 shelters · 23 roads", "Zones evacuate to three in-town shelters on the county's emergency list, or to reception centres in Lunenburg, Mahone Bay, New Germany and Liverpool.",
       `<div class="legend"><span><i style="background:#f59e0b"></i>Zone (size = people)</span><span><i style="background:#c1ff72"></i>Shelter / reception</span><span><i style="background:#a3a3a3"></i>Junction</span></div>`); },
-  () => { showPhoto(false); drawModel(); map.flyToBounds(townBounds(), { duration: 2, padding: [60, 60] });
+  () => { showPhoto(false); drawModel(); showLabels(true); flyQuiet(townBounds(), { duration: 2, padding: [60, 60] });
     setCaption("Our model", "Up close", "Every circle and line here is something the planner routes over. Next: we stress-test it against simulated wildfires, floods and hurricanes."); },
 ];
 

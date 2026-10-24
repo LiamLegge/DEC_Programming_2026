@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EMS Login | Province of Nova Scotia</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="ems">
+  <header class="site-header">
+    <div class="wrap header-row">
+      <div class="brand"><span>EMS Operations Dashboard</span></div>
+    </div>
+  </header>
+  <main class="wrap" style="max-width:420px;margin-top:40px">
+    <form class="card" method="post" action="/login" autocomplete="on">
+      <h2>EMS sign in</h2>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" required autofocus style="display:block;width:100%;margin:4px 0 12px">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required style="display:block;width:100%;margin:4px 0 16px">
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

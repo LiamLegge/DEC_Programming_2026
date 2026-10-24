@@ -86,24 +86,31 @@ function loadData() {
   }
   if (routes.length === 0) throw new Error("No pairwise driving distances found in input.txt");
 
-  const people = [];
-  supplemental.peopleByTown.forEach((group, groupIndex) => {
-    const town = townByName.get(group.name);
-    if (!town) throw new Error(`Unknown town "${group.name}" in missinginput.txt peopleByTown`);
-    const count = Number(group.count);
-    const spread = Number(group.spreadKm);
-    if (!Number.isInteger(count) || count < 0 || !Number.isFinite(spread) || spread < 0) {
-      throw new Error(`Invalid peopleByTown data for ${group.name} in missinginput.txt`);
-    }
-    for (let i = 0; i < count; i++) {
-      const angle = (i + groupIndex * 0.37) * 2.399963229728653;
-      const radiusKm = spread * Math.sqrt((i + 0.5) / Math.max(1, count));
-      people.push({
-        lat: town.lat + (radiusKm * Math.cos(angle)) / 111.32,
-        lng: town.lng + (radiusKm * Math.sin(angle)) / (111.32 * Math.cos((town.lat * Math.PI) / 180)),
-      });
-    }
-  });
+  const spreadPeople = (key, extra = () => ({})) => {
+    const result = [];
+    (supplemental[key] || []).forEach((group, groupIndex) => {
+      const town = townByName.get(group.name);
+      if (!town) throw new Error(`Unknown town "${group.name}" in missinginput.txt ${key}`);
+      const count = Number(group.count);
+      const spread = Number(group.spreadKm);
+      if (!Number.isInteger(count) || count < 0 || !Number.isFinite(spread) || spread < 0) {
+        throw new Error(`Invalid ${key} data for ${group.name} in missinginput.txt`);
+      }
+      for (let i = 0; i < count; i++) {
+        const angle = (i + groupIndex * 0.37) * 2.399963229728653;
+        const radiusKm = spread * Math.sqrt((i + 0.5) / Math.max(1, count));
+        result.push({
+          lat: town.lat + (radiusKm * Math.cos(angle)) / 111.32,
+          lng: town.lng + (radiusKm * Math.sin(angle)) / (111.32 * Math.cos((town.lat * Math.PI) / 180)),
+          ...extra(town, i),
+        });
+      }
+    });
+    return result;
+  };
+  if (!Array.isArray(supplemental.peopleByTown)) throw new Error("Missing peopleByTown data in missinginput.txt");
+  const people = spreadPeople("peopleByTown");
+  const rescue = spreadPeople("rescueByTown", (town, i) => ({ id: `R-${town.id}-${i + 1}`, town: town.name }));
 
   const center = {
     lat: Number(source.match(/input longitude\s+-?\d+(?:\.\d+)?,\s*latitude\s+(-?\d+(?:\.\d+)?)/i)?.[1]),
@@ -113,7 +120,7 @@ function loadData() {
     throw new Error("Map center coordinates not found in input.txt");
   }
 
-  return { center, towns, shelters, people, nodes, routes };
+  return { center, towns, shelters, people, rescue, nodes, routes };
 }
 
 function routeFor(data, location) {

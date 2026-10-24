@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { handleApiRequest, loadData } = require("../../data");
+const { createAuth } = require("./auth");
 
 // Minimal .env loader (no dependencies); real environment variables win
 try {
@@ -14,6 +15,15 @@ try {
 } catch {
   // no .env file; no key configured
 }
+
+const auth = createAuth({
+  user: process.env.EMS_USER,
+  passwordHash: process.env.EMS_PASSWORD_HASH,
+  secret: process.env.SESSION_SECRET,
+  secureCookie: process.env.COOKIE_SECURE === "true",
+});
+// Only the login page and its assets are reachable without a session
+const PUBLIC_FILES = new Set(["/login", "/login.js", "/styles.css"]);
 
 const root = path.join(__dirname, "site");
 const data = loadData();
@@ -30,6 +40,24 @@ const types = {
 
 const server = http
   .createServer((req, res) => {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    if (pathname === "/login" && req.method === "POST") return handleLogin(req, res);
+    if (pathname === "/logout" && req.method === "POST") {
+      res.writeHead(303, { "Set-Cookie": auth.logoutCookie(), Location: "/login" }).end();
+      return;
+    }
+    if (!auth.isAuthenticated(req) && !PUBLIC_FILES.has(pathname)) {
+      if (pathname.startsWith("/api/")) {
+        res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "Login required" }));
+      } else {
+        res.writeHead(303, { Location: "/login" }).end();
+      }
+      return;
+    }
+    if (pathname === "/login" && auth.isAuthenticated(req)) {
+      res.writeHead(303, { Location: "/" }).end();
+      return;
+    }
     handleApiRequest(req, res, data).then((handled) => {
       if (handled) return;
       serveStatic(req, res);
@@ -40,9 +68,26 @@ const server = http
     });
   });
 
+function handleLogin(req, res) {
+  let body = "";
+  req.on("data", (chunk) => {
+    body += chunk;
+    if (body.length > 4096) req.destroy();
+  });
+  req.on("end", () => {
+    const form = new URLSearchParams(body);
+    const result = auth.login(req.socket.remoteAddress, form.get("username"), form.get("password"));
+    if (result.ok) {
+      res.writeHead(303, { "Set-Cookie": result.cookie, Location: "/" }).end();
+    } else {
+      res.writeHead(303, { Location: `/login?error=${result.locked ? "locked" : "invalid"}` }).end();
+    }
+  });
+}
+
 function serveStatic(req, res) {
     const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    const file = path.normalize(path.join(root, urlPath === "/" ? "index.html" : urlPath));
+    const file = path.normalize(path.join(root, urlPath === "/" ? "index.html" : urlPath === "/login" ? "login.html" : urlPath));
     // Block path traversal outside the site folder
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403).end("Forbidden");

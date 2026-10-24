@@ -18,7 +18,12 @@ function parseTowns(source) {
         const end = source.indexOf("\n\n", townPattern.lastIndex);
         const block = source.slice(townPattern.lastIndex, end < 0 ? source.length : end);
         const capacity = block.match(/Shelter capacity:\s*(\d+)/);
-        towns.push({ name: match[1], capacity: capacity ? Number(capacity[1]) : 0 });
+        const status = block.match(/Status:\s*(\w+)/);
+        towns.push({
+            name: match[1],
+            capacity: capacity ? Number(capacity[1]) : 0,
+            unsafe: status ? status[1].toLowerCase() !== "safe" : false
+        });
     }
     return towns;
 }
@@ -36,7 +41,7 @@ function indexByName(records) {
 }
 
 function randomStep(min, max, step) {
-    return min + randomInt(Math.floor((max - min) / step) + 1) * step;
+    return Number((min + randomInt(Math.round((max - min) / step) + 1) * step).toFixed(2));
 }
 
 function formatRecords(records) {
@@ -52,9 +57,10 @@ function main() {
     const shelters = indexByName(existing.shelters);
     const nodes = indexByName(existing.nodes);
     const people = indexByName(existing.peopleByTown);
+    const rescue = indexByName(existing.rescueByTown);
     const added = [];
 
-    const result = { shelters: [], nodes: [], peopleByTown: [] };
+    const result = { shelters: [], nodes: [], peopleByTown: [], rescueByTown: [] };
     for (const town of towns) {
         const isNew = !shelters.has(town.name) && !nodes.has(town.name) && !people.has(town.name);
         if (isNew) added.push(town.name);
@@ -77,6 +83,14 @@ function main() {
             name: town.name,
             count: group ? group.count : randomInt(5, 21),
             spreadKm: group ? group.spreadKm : randomStep(0.5, 0.9, 0.1)
+        });
+
+        // Unsafe towns have more people needing rescue
+        const rescueGroup = rescue.get(town.name);
+        result.rescueByTown.push({
+            name: town.name,
+            count: rescueGroup ? rescueGroup.count : town.unsafe ? randomInt(3, 9) : randomInt(0, 3),
+            spreadKm: rescueGroup ? rescueGroup.spreadKm : randomStep(0.3, 0.7, 0.1)
         });
     }
 

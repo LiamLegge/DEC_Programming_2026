@@ -34,5 +34,17 @@
     { "name": "Rapids", "count": 12, "spreadKm": 0.5 },
     { "name": "New Germany", "count": 15, "spreadKm": 0.7 },
     { "name": "Bangs Falls", "count": 14, "spreadKm": 0.7 }
+  ],
+  "rescueByTown": [
+    { "name": "Huckleberry Point", "count": 4, "spreadKm": 0.5 },
+    { "name": "Middle New Cornwall", "count": 0, "spreadKm": 0.6 },
+    { "name": "Dublin Shore", "count": 0, "spreadKm": 0.3 },
+    { "name": "Bakers Settlement", "count": 3, "spreadKm": 0.4 },
+    { "name": "Middlewood", "count": 6, "spreadKm": 0.5 },
+    { "name": "Indian Point", "count": 1, "spreadKm": 0.6 },
+    { "name": "Eastern Points", "count": 5, "spreadKm": 0.5 },
+    { "name": "Rapids", "count": 0, "spreadKm": 0.4 },
+    { "name": "New Germany", "count": 1, "spreadKm": 0.3 },
+    { "name": "Bangs Falls", "count": 6, "spreadKm": 0.5 }
   ]
 }

@@ -70,11 +70,11 @@
   const clear = (arr) => { arr.forEach((o) => o.setMap(null)); arr.length = 0; };
 
   function render() {
-    const { shelters, people, nodes } = state.data;
+    const { shelters, people, nodes, rescue = [] } = state.data;
     const L = state.layers;
     const vis = (id) => $(id).checked;
 
-    clear(L.shelters); clear(L.count); clear(L.ems);
+    clear(L.shelters); clear(L.count); clear(L.ems); clear(L.rescue);
 
     if (vis("L-shelters")) {
       for (const s of shelters) {
@@ -124,6 +124,18 @@
       }
     }
 
+    if (vis("L-rescue")) {
+      for (const p of rescue) {
+        const m = new google.maps.Marker({
+          map: state.map, position: p, title: `Person requiring rescue near ${p.town}`,
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: "#d81b60", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
+          zIndex: 20,
+        });
+        m.addListener("click", () => info(m, `<strong>Person requiring rescue</strong><br>Near ${esc(p.town)}`));
+        L.rescue.push(m);
+      }
+    }
+
     L.heat.setPoints(vis("L-heat") ? people : []);
   }
 
@@ -159,8 +171,8 @@
     }
     state.map = new google.maps.Map($("map"), { center: state.data.mapCenter, zoom: 12, streetViewControl: false });
     state.iw = new google.maps.InfoWindow();
-    state.layers = { shelters: [], count: [], ems: [], heat: makeHeatOverlay(state.map) };
-    ["L-shelters", "L-heat", "L-ems", "L-count"].forEach((id) => $(id).addEventListener("change", () => state.data && render()));
+    state.layers = { shelters: [], count: [], ems: [], rescue: [], heat: makeHeatOverlay(state.map) };
+    ["L-shelters", "L-heat", "L-ems", "L-count", "L-rescue"].forEach((id) => $(id).addEventListener("change", () => state.data && render()));
     $("btn-refresh").onclick = refresh;
     state.map.addListener("idle", () => state.layers.heat.draw());
     render();

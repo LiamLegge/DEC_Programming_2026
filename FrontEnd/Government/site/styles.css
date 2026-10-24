@@ -91,5 +91,15 @@ body.ems { display: flex; flex-direction: column; height: 100vh; }
 .incidents button { background: none; border: 0; color: var(--ns-blue); cursor: pointer; font: inherit; text-decoration: underline; padding: 0; flex: none; }
 .heat-canvas { pointer-events: none; }
 .count-label span, .ems-badge span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; color: #fff; }
-.count-label span { transform: translate(-50%, 16px); padding: 2px 6px; border: 1px solid #222; border-radius: 3px; font-size: 12px; }
-.ems-badge span { width: 26px; height: 26px; line-height: 22px; text-align: center; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #0006; }
+.count-label span { transform: translate(-50%, 34px); padding: 2px 6px; border: 1px solid #222; border-radius: 3px; font-size: 12px; }
+.ems-badge span { transform: translate(8px, -34px); width: 26px; height: 26px; line-height: 22px; text-align: center; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #0006; }
+.shelter-icon > span { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: #1a7f37; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 1px 4px #0007; }
+.shelter-icon svg { width: 20px; height: 20px; fill: #fff; }
+.shelter-icon > b { position: absolute; transform: translate(-50%, 17px); white-space: nowrap; font-size: 12px; color: #0b3d1a; background: #ffffffd9; padding: 0 4px; border-radius: 3px; }
+.shelter-icon.closed > span { background: #8a8f98; }
+.shelter-icon.closed > span::after { content: ""; position: absolute; width: 34px; height: 3px; background: #c62828; transform: rotate(-45deg); }
+.shelter-icon.closed > b { color: #555; text-decoration: line-through; }
+.legend-icon { position: relative; display: inline-block; width: 22px; height: 22px; flex: none; }
+.legend-icon > span { transform: none; position: static; width: 22px; height: 22px; box-shadow: none; }
+.legend-icon svg { width: 15px; height: 15px; }
+.legend-icon.closed > span::after { width: 24px; }

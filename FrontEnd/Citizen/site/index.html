@@ -77,6 +77,13 @@
 
     <section class="card">
       <div id="map" class="map" aria-label="Map"><p class="map-fallback">Loading map…</p></div>
+      <ul class="map-legend" aria-label="Map legend">
+        <li><span class="shelter-icon legend-icon"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg></span></span> Open shelter</li>
+        <li><span class="shelter-icon closed legend-icon"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg></span></span> Closed shelter</li>
+        <li><span class="legend-line"></span> Your escape route</li>
+        <li><span class="legend-dot" style="background:#d97706"></span> Next stop</li>
+        <li><span class="legend-dot" style="background:#1a7f37"></span> Destination shelter</li>
+      </ul>
       <h2><svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v2H3V5Zm4 0h14v2H7V5ZM3 11h2v2H3v-2Zm4 0h14v2H7v-2ZM3 17h2v2H3v-2Zm4 0h14v2H7v-2Z"/></svg>Escape route</h2>
       <ol id="nodes" class="nodes"></ol>
     </section>

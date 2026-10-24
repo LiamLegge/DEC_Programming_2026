@@ -43,8 +43,13 @@ re-running the planner with `--events` (a bad one is rejected), then saved to
 `live/events.txt` (git-ignored). Both servers re-plan whenever that file or
 `input.txt` changes, so the citizen site picks up the new plan too.
 
-**Citizen routes.** The route finder uses a planned convoy route from the
-nearest evacuation zone. With "No vehicle", it shows the EMS pickup the
+**Citizen routes.** Any location (device GPS, a searched address, a dropped
+pin or a picked town) is linked to the closest community that already has a
+planned escape route, or to an open shelter if one is closer. The route starts
+at the user's location, follows real roads to that community, then follows the
+planner's convoy route to its shelter. All shelters are always on the map (green
+house icons, grey and crossed out when closed) and are labelled in the route
+list and town picker. With "No vehicle", it shows the EMS pickup the
 planner scheduled for that zone (pickup minute, shelter, arrival). An open
 route re-checks every 30 s and switches if an incident changed it. People can
 also pick their community from a list instead of sharing their location. It does
@@ -59,8 +64,9 @@ not recalculate the plan for individual vehicle, tent or seat preferences.
 
 **Maps need no API key.** Both sites use [Leaflet](https://leafletjs.com/)
 with OpenStreetMap tiles. The citizen site searches addresses with
-OpenStreetMap's Nominatim and draws road shapes between the planner's nodes
-with the public OSRM router (straight lines if it is unreachable). These free
+OpenStreetMap's Nominatim and draws road shapes with the public OSRM router,
+including the first leg from the user's location (so that location is sent to
+OSRM, as it would be to Google); legs it cannot route are drawn straight. These free
 public services are fine for a demo; a real deployment would host its own tile,
 geocoding and routing servers.
 

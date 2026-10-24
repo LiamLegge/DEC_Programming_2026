@@ -230,7 +230,6 @@ function routeFor(plan, location) {
       + Math.cos(lat * radians) * Math.cos(node.lat * radians) * Math.sin(dLng / 2) ** 2;
     return 6371000 * 2 * Math.asin(Math.sqrt(h));
   };
-  const nearest = located.reduce((best, node) => distanceTo(node) < distanceTo(best) ? node : best);
   const nodeValue = (id) => {
     const node = plan.nodes[id];
     if (!node || !Number.isFinite(node.lat) || !Number.isFinite(node.lon)) {
@@ -239,22 +238,30 @@ function routeFor(plan, location) {
     return { id, name: node.name, lat: node.lat, lng: node.lon };
   };
 
-  if (nearest.shelter && nearest.closedFrom < 0) {
+  // Link the requester to the closest community that already has a planned escape
+  // (a convoy, or an EMS pickup without a vehicle), or to an open shelter if that is closer.
+  const ems = preferences.carType === "none";
+  const hasRoute = (node) => ems
+    ? plan.emsTrips.some((t) => t.zone === node.id && t.shelter >= 0) || plan.emsLeft.some((l) => l.node === node.id)
+    : plan.convoys.some((c) => c.origin === node.id && c.legs.length > 0);
+  const choices = located.filter((node) => (node.shelter && node.closedFrom < 0) || (!node.shelter && hasRoute(node)));
+  if (choices.length === 0) throw new Error("The planner has no communities with an assigned route");
+  const origin = choices.reduce((best, node) => distanceTo(node) < distanceTo(best) ? node : best);
+  const start = { startCommunity: origin.name, startDistanceKm: Math.round(distanceTo(origin) / 100) / 10 };
+
+  if (origin.shelter) {
     return withPreferences({
-      nodes: [nodeValue(nearest.id)],
-      origin: nearest.name,
-      shelter: nearest.name,
+      nodes: [nodeValue(origin.id)],
+      origin: origin.name,
+      shelter: origin.name,
       plannedArrivalMin: 0,
       scenario: plan.scenario,
+      ...start,
     }, preferences, lat, lng);
   }
 
-  const origins = located.filter((node) => !node.shelter && node.population > 0);
-  const origin = origins.reduce((best, node) => distanceTo(node) < distanceTo(best) ? node : best, origins[0]);
-  if (!origin) throw new Error("The planner has no evacuation zones with map coordinates");
-
   // No vehicle: the planner's EMS vans collect people without a ride
-  if (preferences.carType === "none") {
+  if (ems) {
     const trip = plan.emsTrips
       .filter((t) => t.zone === origin.id && t.shelter >= 0)
       .sort((a, b) => a.pickupStart - b.pickupStart)[0];
@@ -271,6 +278,7 @@ function routeFor(plan, location) {
       plannedArrivalMin: trip.arrival,
       ems: { pickupMin: trip.pickupStart, vehicle: trip.vehicle },
       scenario: plan.scenario,
+      ...start,
     }, preferences, lat, lng);
   }
 
@@ -287,13 +295,16 @@ function routeFor(plan, location) {
     shelter: plan.nodes[convoy.shelter].name,
     plannedArrivalMin: convoy.arrival,
     scenario: plan.scenario,
+    ...start,
   }, preferences, lat, lng);
 }
 
-// A positive open-seat count makes the requester's location the first stop (muster point).
+// The requester's own location is always the first stop, so the route starts where they are.
+// A positive open-seat count makes it the muster point where riders join.
 function withPreferences(route, preferences, lat, lng) {
   const musterPoint = preferences.openSeats > 0 ? { id: "muster-point", name: "Your muster point", lat, lng } : null;
-  return { ...route, nodes: musterPoint ? [musterPoint, ...route.nodes] : route.nodes, preferences, musterPoint };
+  const start = musterPoint || { id: "start", name: route.ems ? "Your location (wait here for EMS)" : "Your location", lat, lng };
+  return { ...route, nodes: [start, ...route.nodes], preferences, musterPoint };
 }
 
 function sendJson(res, status, value) {

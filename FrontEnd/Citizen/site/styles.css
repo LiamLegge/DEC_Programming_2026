@@ -75,3 +75,20 @@ input[readonly] { background: var(--ns-grey); }
 .search-results li { margin-bottom: 4px; }
 .search-results button { background: var(--ns-grey); border: 1px solid var(--ns-border); padding: 6px 8px; width: 100%; text-align: left; cursor: pointer; font: inherit; }
 .route-node span { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; line-height: 22px; text-align: center; color: #fff; font-weight: 700; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #0006; }
+
+/* Shelters */
+.shelter-icon > span { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: #1a7f37; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 1px 4px #0007; }
+.shelter-icon svg { width: 20px; height: 20px; fill: #fff; }
+.shelter-icon > b { position: absolute; transform: translate(-50%, 18px); white-space: nowrap; font-size: 12px; color: #0b3d1a; background: #ffffffd9; padding: 0 4px; border-radius: 3px; }
+.shelter-icon.closed > span { background: #8a8f98; }
+.shelter-icon.closed > span::after { content: ""; position: absolute; width: 34px; height: 3px; background: #c62828; transform: rotate(-45deg); }
+.shelter-icon.closed > b { color: #555; text-decoration: line-through; }
+.shelter-tag { display: inline-block; background: #1a7f37; color: #fff; font-size: .75rem; font-weight: 700; padding: 1px 6px; border-radius: 3px; vertical-align: middle; }
+.map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 0 0 8px; font-size: .85rem; }
+.map-legend li { display: flex; align-items: center; gap: 6px; }
+.legend-icon { position: relative; display: inline-block; width: 22px; height: 22px; }
+.legend-icon > span { transform: none; position: static; width: 22px; height: 22px; box-shadow: none; }
+.legend-icon svg { width: 15px; height: 15px; }
+.legend-icon.closed > span::after { width: 24px; }
+.legend-line { width: 24px; height: 5px; background: #0a5eb0; border-radius: 2px; }
+.legend-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0004; }

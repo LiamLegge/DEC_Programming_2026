@@ -1,7 +1,7 @@
 (() => {
   const cfg = window.APP_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null, legs: null, request: null, poll: null, center: null };
+  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null, legs: null, request: null, poll: null, center: null, plan: null, shelterLayer: null };
 
   const setStatus = (el, msg, err) => { el.textContent = msg; el.classList.toggle("error", !!err); };
 
@@ -80,9 +80,12 @@
     renderRoute(true);
     state.legs = await fetchRoadLegs(state.nodes);
     renderRoute(true);
+    const km = `about ${route.startDistanceKm} km`;
     const plan = route.ems
-      ? `Stay where you are: an EMS van is planned to pick you up in ${route.origin} at minute ${route.ems.pickupMin} and bring you to ${route.shelter} by minute ${route.plannedArrivalMin}.`
-      : `Planner route from ${route.origin} to ${route.shelter} (arrival at minute ${route.plannedArrivalMin}).`;
+      ? `Stay where you are: an EMS van is planned to pick you up near ${route.origin} (${km} away) at minute ${route.ems.pickupMin} and bring you to shelter ${route.shelter} by minute ${route.plannedArrivalMin}.`
+      : route.origin === route.shelter
+        ? `The nearest open shelter is ${route.shelter}, ${km} away. Go there directly.`
+        : `Drive ${km} to ${route.origin}, the nearest community with an escape route, then follow it to shelter ${route.shelter} (planned arrival at minute ${route.plannedArrivalMin}).`;
     setStatus($("route-status"), `${changed ? "Your route changed after a new incident. " : ""}${plan} This scenario-wide route is not personalized navigation.`);
   }
 
@@ -90,6 +93,7 @@
   function startPolling() {
     clearInterval(state.poll);
     state.poll = setInterval(async () => {
+      loadPlan().catch(() => {});
       if (!state.loc || !state.request) return;
       try {
         const route = await fetchRoute(state.loc, state.request.carType, state.request.preferences);
@@ -101,13 +105,12 @@
     }, cfg.ROUTE_REFRESH_MS || 30000);
   }
 
-  // Road geometry between the planner's nodes from the public OSRM router (OpenStreetMap
-  // data, no key): leg i runs from node i to node i+1. Legs that fail, and the leg from a
-  // muster point (the user's own position, which is not sent anywhere), stay straight.
+  // Road geometry from the public OSRM router (OpenStreetMap data, no key): leg i runs from
+  // node i to node i+1, starting at the user's own location so their street connects to the
+  // planner's network. Legs that fail are drawn straight.
   async function fetchRoadLegs(nodes) {
     if (!state.map || nodes.length < 2) return null;
     const leg = async (a, b) => {
-      if (a.id === "muster-point" || b.id === "muster-point") return null;
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
         const response = await fetch(url);
@@ -131,12 +134,20 @@
     return road.length ? road : straight;
   }
 
+  const isShelter = (n) => state.plan?.nodes.some((p) => p.shelter && p.name === n.name);
+
   function renderNodes() {
     const ol = $("nodes");
     ol.innerHTML = "";
     state.nodes.forEach((n, i) => {
       const li = document.createElement("li");
       li.textContent = n.name || n.id;
+      if (isShelter(n)) {
+        const tag = document.createElement("span");
+        tag.className = "shelter-tag";
+        tag.textContent = "Shelter";
+        li.append(" ", tag);
+      }
       if (i < state.idx) li.className = "done";
       else if (i === state.idx) li.className = "current";
       ol.appendChild(li);
@@ -148,6 +159,36 @@
     const done = i < state.idx;
     const color = done ? "#8a8f98" : last ? "#1a7f37" : i === state.idx ? "#d97706" : "#0a5eb0";
     return L.divIcon({ className: "route-node", html: `<span style="background:${color}">${i + 1}</span>`, iconSize: null });
+  }
+
+  // ---------- Shelters: always on the map, so people can see where they are ----------
+  const HOUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg>';
+  function renderShelters() {
+    if (!state.map || !state.plan) return;
+    state.shelterLayer.clearLayers();
+    const plan = state.plan;
+    plan.nodes.forEach((n, id) => {
+      if (!n.shelter || !Number.isFinite(n.lat) || !Number.isFinite(n.lon)) return;
+      const closed = n.closedFrom >= 0;
+      const places = n.capacity + n.tents * plan.tents.capacity;
+      L.marker([n.lat, n.lon], {
+        icon: L.divIcon({ className: `shelter-icon${closed ? " closed" : ""}`, html: `<span>${HOUSE}</span><b>${esc(n.name)}</b>`, iconSize: null }),
+        title: `Shelter: ${n.name}`,
+        zIndexOffset: 500,
+      }).bindPopup(`<strong>Shelter: ${esc(n.name)}</strong><br>${closed
+        ? `Closed to new arrivals from minute ${n.closedFrom}`
+        : `Open · ${places.toLocaleString()} places (${plan.shelterUsed[id].toLocaleString()} assigned by the plan)`}`)
+        .addTo(state.shelterLayer);
+    });
+  }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  async function loadPlan() {
+    const response = await fetch(`${cfg.API_BASE_URL}/data`);
+    if (!response.ok) throw new Error(`Data API error ${response.status}`);
+    state.plan = await response.json();
+    renderShelters();
+    return state.plan;
   }
 
   function renderRoute(fit = false) {
@@ -239,7 +280,8 @@
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(state.map);
-    state.marker = L.marker([start.lat, start.lng], { draggable: true, opacity: state.loc ? 1 : 0, title: "Your location" }).addTo(state.map);
+    state.shelterLayer = L.layerGroup().addTo(state.map);
+    state.marker = L.marker([start.lat, start.lng], { draggable: true, opacity: state.loc ? 1 : 0, title: "Your location", zIndexOffset: 2000 }).addTo(state.map);
     state.map.on("click", (e) => { state.marker.setLatLng(e.latlng); placePin(e.latlng.lat, e.latlng.lng, "pin dropped"); });
     state.marker.on("dragend", () => { const p = state.marker.getLatLng(); placePin(p.lat, p.lng, "pin moved"); });
   }
@@ -247,24 +289,24 @@
   // One load of the plan gives the map centre and the town list
   (async () => {
     try {
-      const response = await fetch(`${cfg.API_BASE_URL}/data`);
-      if (!response.ok) throw new Error(`Data API error ${response.status}`);
-      const plan = await response.json();
+      const plan = await loadPlan();
       state.center = plan.mapCenter;
       const towns = plan.nodes.filter((n) => Number.isFinite(n.lat) && Number.isFinite(n.lon))
         .sort((a, b) => a.name.localeCompare(b.name));
       for (const town of towns) {
         const option = document.createElement("option");
         option.value = `${town.lat},${town.lon}`;
-        option.textContent = town.name;
+        option.textContent = town.shelter ? `${town.name} (shelter)` : town.name;
+        option.dataset.name = town.name;
         $("town").appendChild(option);
       }
       $("town").addEventListener("change", () => {
         if (!$("town").value) return;
         const [lat, lng] = $("town").value.split(",").map(Number);
-        placePin(lat, lng, `centre of ${$("town").selectedOptions[0].textContent}`);
+        placePin(lat, lng, `centre of ${$("town").selectedOptions[0].dataset.name}`);
       });
       initMap(plan.mapCenter);
+      renderShelters();
     } catch (error) {
       setStatus($("loc-status"), `Could not load location data: ${error.message}`, true);
       $("map").innerHTML = '<p class="map-fallback">Location data could not be loaded. Check that the site server is running.</p>';

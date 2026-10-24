@@ -22,7 +22,9 @@ Plain HTML/CSS/JS served over HTTPS (geolocation requires it). A single `state` 
 ## Map, search and road shapes (no API key)
 - **Map:** Leaflet 1.9.4 from unpkg with OpenStreetMap tiles. Click the map or drag the pin to set a location.
 - **Search:** typing an address and pressing Search (or Enter) asks OpenStreetMap's Nominatim geocoder, biased to the scenario area, and lists up to five matches to pick from. It runs only on request, as Nominatim's usage policy asks.
-- **Road shapes:** each leg between planner nodes is fetched from the public OSRM router (`router.project-osrm.org`). A failed leg, and the leg from a muster point (the user's own position, never sent out), is drawn straight.
+- **Linking to the network:** `/api/route` links the location to the closest community with a planned route (a convoy, or an EMS pickup with "No vehicle"), or to an open shelter if closer, and returns `startCommunity` and `startDistanceKm`. The route's first node is always "Your location" (or the muster point).
+- **Road shapes:** each leg, including the first one from the user's location, is fetched from the public OSRM router (`router.project-osrm.org`), so the user's coordinates are sent there. A failed leg is drawn straight.
+- **Shelters:** every shelter is drawn as a green house icon with its name (grey and crossed out once closed), with a popup for places and planned arrivals; shelters are tagged in the route list and marked "(shelter)" in the town picker. A legend sits under the map. Shelters refresh with the 30 s route check.
 - These are free public services suited to a demo; a real deployment would host its own tiles, geocoder and router.
 
 ## Run (Windows, macOS, Linux)

@@ -80,6 +80,7 @@
   });
 
   // ---------- Layers ----------
+  const HOUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg>';
   const fullnessColor = (f) => (f > 0.85 ? "#c62828" : f >= 0.5 ? "#ffc20e" : "#2e7d32");
   const dot = (latlng, color, radius) => L.circleMarker(latlng, { radius, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 });
   const badge = (latlng, html, className) => L.marker(latlng, { icon: L.divIcon({ className, html, iconSize: null }) });
@@ -142,7 +143,13 @@
 
     if (vis("L-shelters")) {
       for (const s of shelters) {
-        dot(at(s), "#0a5eb0", 8).bindPopup(`<strong>${esc(s.name)}</strong><br>Capacity ${s.capacity}`).addTo(layers.shelters);
+        const closed = s.closedFrom >= 0;
+        L.marker(at(s), {
+          icon: L.divIcon({ className: `shelter-icon${closed ? " closed" : ""}`, html: `<span>${HOUSE}</span><b>${esc(s.name)}</b>`, iconSize: null }),
+          title: `Shelter: ${s.name}`,
+          zIndexOffset: 500,
+        }).bindPopup(`<strong>Shelter: ${esc(s.name)}</strong><br>Capacity ${s.capacity}${s.tents ? ` + ${s.tents} tents` : ""}<br>${closed ? `Closed to new arrivals from minute ${s.closedFrom}` : "Open"}`)
+          .addTo(layers.shelters);
       }
     }
 

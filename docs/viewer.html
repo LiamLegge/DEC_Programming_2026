@@ -945,6 +945,7 @@ const Engine = (() => {
       this.vanRetired = this.vans.map(() => false);
       this.vanBusy = this.vans.map(() => false);
       this.requests = []; this.trips = [];
+      this.emsQuota = -1; this.emsPlaced = 0; this.shortfall = null;
     }
     dirOf(road, from) { return from === this.sc.roads[road].a ? 0 : 1; }
     channelOf(road, from) { return 2 * road + this.dirOf(road, from); }
@@ -1121,6 +1122,7 @@ const Engine = (() => {
         trip.outbound.push(...p.legs);
         trip.shelter = p.target; trip.arrival = p.arrival;
         this.shelterUsed[p.target] += trip.people;
+        this.emsPlaced += trip.people;
         this.vanBusy[trip.vehicle] = false; this.vanNode[trip.vehicle] = p.target; this.vanReady[trip.vehicle] = p.arrival;
         this.trace.push({ kind: "emsReroute", vehicle: trip.vehicle, node: trip.node, people: trip.people, shelter: p.target,
           arrival: p.arrival, legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) });
@@ -1131,6 +1133,7 @@ const Engine = (() => {
           if (!this.vanRetired[i] && !this.vanBusy[i] && (v < 0 || this.vanReady[i] < this.vanReady[v])) v = i;
         const anyWaiting = this.requests.some((r) => r.people > 0 && !r.blocked);
         if (v < 0 || !anyWaiting) break;
+        if (this.emsQuota >= 0 && this.emsPlaced >= this.emsQuota) break; // EMS has used its fair share of places
         const findRequest = (u, t) => {
           let best = -1;
           this.requests.forEach((r, i) => {
@@ -1151,7 +1154,9 @@ const Engine = (() => {
         const pickupDone = inb.arrival + sc.emsLoadMin;
         const out = this.earliestPath(inb.target, pickupDone, shelterWithRoom(1), (u) => this.shelterPenalty(u));
         if (!out) { this.requests[req].blocked = true; continue; }
-        const load = Math.min(sc.emsCapacity, this.requests[req].people, this.shelterRoom(out.target));
+        let load = Math.min(sc.emsCapacity, this.requests[req].people, this.shelterRoom(out.target));
+        if (this.emsQuota >= 0) load = Math.min(load, this.emsQuota - this.emsPlaced);
+        this.emsPlaced += load;
         this.reserve(inb.legs, 1); this.reserve(out.legs, 1);
         this.shelterUsed[out.target] += load;
         this.requests[req].people -= load;
@@ -1257,6 +1262,31 @@ const Engine = (() => {
       for (const r of this.requests) r.blocked = false;
       return { released, emsReleased };
     }
+    // Fair sharing of scarce places (see planner.cpp shareShelterPlaces).
+    shareShelterPlaces(t) {
+      let beds = 0, tents = 0, cars = 0, ems = 0;
+      this.sc.nodes.forEach((_, i) => { if (this.sc.isShelter[i] && this.shelterOpenAt(i, t)) beds += Math.max(0, this.shelterRoom(i)); });
+      for (const c of this.pending) { cars += c.people; tents += c.tents; }
+      const tentPlaces = tents * this.sc.tentCapacity;
+      for (const r of this.requests) ems += r.people;
+      for (const tr of this.trips) if (tr.rerouting) ems += tr.people;
+      this.emsPlaced = 0;
+      if (ems === 0 || ems + cars <= beds + tentPlaces) { this.emsQuota = -1; return; }
+      if (cars === 0) this.emsQuota = beds;
+      else {
+        const k = ems / cars, r = tentPlaces / cars, denom = k + 1 - r;
+        this.emsQuota = denom > 0 ? Math.min(beds, Math.floor((k * beds) / denom)) : -1;
+      }
+      if (!this.shortfall && this.emsQuota >= 0)
+        this.shortfall = { min: t, demand: ems + cars, beds, tentPlaces, emsQuota: this.emsQuota };
+    }
+    planRound(t) {
+      this.shareShelterPlaces(t);
+      this.planEms();
+      this.planCars();
+      this.emsQuota = -1;
+      this.planEms();
+    }
     run() {
       const sc = this.sc;
       sc.population.forEach((p, i) => this.addPopulation(i, 0, p));
@@ -1273,16 +1303,14 @@ const Engine = (() => {
         }
         e++;
       }
-      this.planEms();
-      this.planCars();
+      this.planRound(0);
       while (e < evs.length) {
         const t = evs[e].time, notes = [];
         while (e < evs.length && evs[e].time === t) this.applyEvent(evs[e++], t, notes);
         const { released, emsReleased } = this.releaseFrom(t);
         const text = notes.join("; ");
         this.trace.push({ kind: "event", time: t, text, released, emsReleased });
-        this.planEms();
-        this.planCars();
+        this.planRound(t);
         logs.push({ time: t, text, vehiclesReplanned: released, emsTripsReplanned: emsReleased });
       }
       let car = 0, ems = 0;
@@ -1291,7 +1319,7 @@ const Engine = (() => {
       return { committed: this.committed, stranded: this.pending, emsVehicles: this.vans, emsTrips: this.trips,
         emsLeft: this.requests.filter((r) => r.people > 0), shelterUsed: this.shelterUsed, shelterTents: this.shelterTents,
         totalCars: this.carsTotal, totalTents: this.tentsTotal, events: logs,
-        carCompletionMin: car, emsCompletionMin: ems, completionMin: Math.max(car, ems) };
+        carCompletionMin: car, emsCompletionMin: ems, completionMin: Math.max(car, ems), shortfall: this.shortfall };
     }
   }
 
@@ -2005,7 +2033,7 @@ const Engine = (() => {
         inbound: t.inbound.map(legArr), outbound: t.outbound.map(legArr) })),
       emsLeft: res.emsLeft.map((r) => ({ node: r.node, ready: r.ready, people: r.people })),
       shelterUsed: res.shelterUsed, completionMin: res.completionMin, carCompletionMin: res.carCompletionMin,
-      emsCompletionMin: res.emsCompletionMin, lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr,
+      emsCompletionMin: res.emsCompletionMin, shortfall: res.shortfall, lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr,
       cutRoads: before.cutRoads, bounds: before, idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
     };
     const advice = adviseZones(sc, planner.opt, planner, res);
@@ -2087,6 +2115,11 @@ const Engine = (() => {
     L.push(`TENTS: ${plan.totalTents} of ${plan.totalCars} cars carry a ${sc.tentCapacity}-person tent (${Math.round(sc.tentCarShare * 100)}%), adding up to ${plan.totalTents * sc.tentCapacity} shelter places`);
     const stationed = sc.emsStationed.reduce((a, b) => a + b, 0);
     L.push(`EMS FLEET: ${plan.emsVehicles.length} vans (${sc.emsPerShelter} per open shelter${stationed > 0 ? `, ${stationed} stationed in zones` : ""}), ${sc.emsCapacity} seats each, ${sc.emsLoadMin} min to load`);
+    if (plan.shortfall) {
+      const f = plan.shortfall;
+      L.push(`SHELTER SHORTFALL: at min ${f.min}, ${f.demand} people still needed a place but only ${f.beds} beds were free (plus up to ${f.tentPlaces} tent places, if every tent car got in).`);
+      L.push(`  Places are shared in proportion to need: up to ${f.emsQuota} beds for EMS pickups, the other ${f.beds - f.emsQuota} beds plus the tents they bring for car evacuees; places nobody can use are passed on.`);
+    }
     L.push(`STATUS: ${remaining === 0 ? "Completed Successful" : `Partial - ${remaining} people could not be evacuated`}`);
     L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (cars done at min ${plan.carCompletionMin}, EMS done at min ${plan.emsCompletionMin})`);
     if (sc.idealTimeMin >= 0)
@@ -2177,6 +2210,12 @@ const Engine = (() => {
     for (const t of plan.emsTrips)
       if (t.shelter < 0) L.push(`- ${t.people} people aboard van ${vanName(plan.emsVehicles[t.vehicle])} at ${sc.nodes[t.node]}: no shelter with room is reachable`);
     L.push("", "PREVENTATIVE MEASURES (vulnerable zones and actions to take before the next emergency):");
+    if (plan.shortfall) {
+      let beds = 0, people = 0;
+      for (let i = 0; i < n; i++) { people += zoneTotal[i]; if (sc.isShelter[i] && !sc.closed[i]) beds += sc.capacity[i]; }
+      L.push(`- Network: shelters are oversubscribed (${people} people evacuating, ${beds} beds plus up to ${plan.totalTents * sc.tentCapacity} tent places). Open more shelter capacity`);
+      L.push("  (schools, arenas, out-of-area shelters) before the season; no routing change can fix this.");
+    }
     for (const a of advice) {
       const name = sc.nodes[a.node];
       let line = `- Zone ${name} [${a.risk}]: ${a.people} people (${a.cars} cars, ${a.emsPeople} need EMS); ${a.exits} independent exit route(s)`;
@@ -3079,6 +3118,8 @@ function updateHud(waiting, emsWaiting) {
   }
   const strandedPeople = plan.stranded.reduce((s, c) => s + c.people, 0) + plan.emsLeft.reduce((s, r) => s + r.people, 0) +
     plan.emsTrips.reduce((s, x) => s + (x.shelter < 0 ? x.people : 0), 0);
+  if (plan.shortfall && t >= plan.completionMin)
+    parts.push(`<span style="color:var(--bad)">Shelters are oversubscribed: ${plan.shortfall.demand} people needed a place but only ${plan.shortfall.beds} beds were free. Places were shared in proportion to need between car evacuees and EMS pickups.</span>`);
   if (strandedPeople && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${strandedPeople} people could not be reached: see the report for why.</span>`);
   $("narr").innerHTML = parts.join("<br>");
 

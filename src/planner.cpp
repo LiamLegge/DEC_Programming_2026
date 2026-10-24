@@ -343,6 +343,7 @@ void Planner::planEms() {
         trip.shelter = p.target;
         trip.arrival = p.arrival;
         shelterUsed_[p.target] += trip.people;
+        emsPlaced_ += trip.people;
         vanBusy_[trip.vehicle] = false;
         vanNode_[trip.vehicle] = p.target;
         vanReady_[trip.vehicle] = p.arrival;
@@ -355,6 +356,7 @@ void Planner::planEms() {
         bool anyWaiting = false;
         for (const EmsRequest& r : requests_) anyWaiting |= r.people > 0 && !r.blocked;
         if (v < 0 || !anyWaiting) break;
+        if (emsQuota_ >= 0 && emsPlaced_ >= emsQuota_) break;  // EMS has used its fair share of places
 
         // Empty run to the nearest group that is ready by the time the van gets there.
         auto findRequest = [&](int u, int t) {
@@ -393,6 +395,8 @@ void Planner::planEms() {
         }
         long long load = std::min<long long>({static_cast<long long>(sc_.emsCapacity), requests_[req].people,
                                                shelterRoom(out.target)});
+        if (emsQuota_ >= 0) load = std::min(load, emsQuota_ - emsPlaced_);
+        emsPlaced_ += load;
         reserve(in.legs, 1);
         reserve(out.legs, 1);
         shelterUsed_[out.target] += load;
@@ -543,6 +547,56 @@ long long Planner::releaseFrom(int t, long long& emsReleased) {
     return released;
 }
 
+// When more people still need a place than there could be places (free beds
+// in open shelters plus every tent the waiting cars carry), share in
+// proportion to need. Tents only exist for cars that get in, so with B free
+// beds, car evacuees bringing r tent places per person and k = EMS demand /
+// car demand, a fair split admits x = B / (k + 1 - r) car evacuees and k x
+// EMS pickups (EMS uses beds only). EMS keeps its priority on the roads.
+void Planner::shareShelterPlaces(int t) {
+    long long beds = 0, tents = 0, cars = 0, ems = 0;
+    for (size_t i = 0; i < sc_.nodes.size(); ++i)
+        if (sc_.isShelter[i] && shelterOpenAt(static_cast<int>(i), t)) beds += std::max(0LL, shelterRoom(static_cast<int>(i)));
+    for (const Convoy& c : pending_) {
+        cars += c.people;
+        tents += c.tents;
+    }
+    const long long tentPlaces = tents * sc_.tentCapacity;
+    for (const EmsRequest& r : requests_) ems += r.people;
+    for (const EmsTrip& tr : trips_)
+        if (tr.rerouting) ems += tr.people;
+    emsPlaced_ = 0;
+    if (ems == 0 || ems + cars <= beds + tentPlaces) {
+        emsQuota_ = -1;
+        return;
+    }
+    if (cars == 0) {
+        emsQuota_ = beds;
+    } else {
+        double k = static_cast<double>(ems) / cars, r = static_cast<double>(tentPlaces) / cars;
+        double denom = k + 1.0 - r;
+        emsQuota_ = denom > 0 ? std::min(beds, static_cast<long long>(std::floor(k * beds / denom))) : -1;
+    }
+    if (!shortfall_ && emsQuota_ >= 0) {
+        shortfall_ = true;
+        shortfallMin_ = t;
+        shortfallDemand_ = ems + cars;
+        shortfallBeds_ = beds;
+        shortfallTentPlaces_ = tentPlaces;
+        shortfallEmsQuota_ = emsQuota_;
+    }
+}
+
+// One planning round: share scarce places, EMS (road priority), cars, then a
+// last EMS pass so places nobody else could use still go to people waiting.
+void Planner::planRound(int t) {
+    shareShelterPlaces(t);
+    planEms();
+    planCars();
+    emsQuota_ = -1;
+    planEms();
+}
+
 PlanResult Planner::run() {
     for (size_t i = 0; i < sc_.nodes.size(); ++i) addPopulation(static_cast<int>(i), 0, sc_.population[i]);
     assignInitialTents();
@@ -559,8 +613,7 @@ PlanResult Planner::run() {
             logs.push_back({evs[e].time, n + (opt_.foresight ? " (anticipated in plan)" : ""), 0, 0});
         ++e;
     }
-    planEms();
-    planCars();
+    planRound(0);
 
     // Reactive mode: replay the remaining events in time order.
     while (e < evs.size()) {
@@ -569,8 +622,7 @@ PlanResult Planner::run() {
         while (e < evs.size() && evs[e].time == t) applyEvent(evs[e++], t, notes);
         long long emsReleased = 0;
         long long released = releaseFrom(t, emsReleased);
-        planEms();
-        planCars();
+        planRound(t);
         std::string text;
         for (const std::string& n : notes) text += (text.empty() ? "" : "; ") + n;
         logs.push_back({t, text, released, emsReleased});
@@ -591,5 +643,11 @@ PlanResult Planner::run() {
     for (const Convoy& c : committed_) res.carCompletionMin = std::max(res.carCompletionMin, c.arrival);
     for (const EmsTrip& tr : trips_) res.emsCompletionMin = std::max(res.emsCompletionMin, tr.arrival);
     res.completionMin = std::max(res.carCompletionMin, res.emsCompletionMin);
+    res.shortfall = shortfall_;
+    res.shortfallMin = shortfallMin_;
+    res.shortfallDemand = shortfallDemand_;
+    res.shortfallBeds = shortfallBeds_;
+    res.shortfallTentPlaces = shortfallTentPlaces_;
+    res.shortfallEmsQuota = shortfallEmsQuota_;
     return res;
 }

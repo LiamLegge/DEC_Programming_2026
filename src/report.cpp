@@ -148,6 +148,14 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "EMS FLEET: " << plan.emsVehicles.size() << " vans (" << sc.emsPerShelter << " per open shelter";
     if (stationed > 0) out << ", " << stationed << " stationed in zones";
     out << "), " << sc.emsCapacity << " seats each, " << sc.emsLoadMin << " min to load\n";
+    if (plan.shortfall) {
+        out << "SHELTER SHORTFALL: at min " << plan.shortfallMin << ", " << plan.shortfallDemand
+            << " people still needed a place but only " << plan.shortfallBeds << " beds were free (plus up to "
+            << plan.shortfallTentPlaces << " tent places, if every tent car got in).\n"
+            << "  Places are shared in proportion to need: up to " << plan.shortfallEmsQuota
+            << " beds for EMS pickups, the other " << plan.shortfallBeds - plan.shortfallEmsQuota
+            << " beds plus the tents they bring for car evacuees; places nobody can use are passed on.\n";
+    }
     out << "STATUS: "
         << (remaining == 0 ? "Completed Successful" : "Partial - " + std::to_string(remaining) + " people could not be evacuated")
         << "\n";
@@ -329,6 +337,16 @@ void writeReport(std::ostream& out, const ReportInput& in) {
 
     // ---------------- Preventative measures ----------------
     out << "PREVENTATIVE MEASURES (vulnerable zones and actions to take before the next emergency):\n";
+    if (plan.shortfall) {
+        long long beds = 0, people = 0;
+        for (int i = 0; i < n; ++i) {
+            people += zoneTotal[i];
+            if (sc.isShelter[i] && !sc.shelterClosed[i]) beds += sc.shelterCapacity[i];
+        }
+        out << "- Network: shelters are oversubscribed (" << people << " people evacuating, " << beds
+            << " beds plus up to " << plan.totalTents * sc.tentCapacity << " tent places). Open more shelter capacity\n"
+               "  (schools, arenas, out-of-area shelters) before the season; no routing change can fix this.\n";
+    }
     for (const ZoneAdvice& a : in.advice) {
         const std::string& name = sc.nodes[a.node];
         out << "- Zone " << name << " [" << a.risk << "]: " << a.people << " people (" << a.cars << " cars, " << a.emsPeople
@@ -493,7 +511,13 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     out << "],\n\"shelterUsed\":[";
     for (int i = 0; i < n; ++i) out << sep(i) << plan.shelterUsed[i];
     out << "],\n\"completionMin\":" << plan.completionMin << ",\"carCompletionMin\":" << plan.carCompletionMin
-        << ",\"emsCompletionMin\":" << plan.emsCompletionMin << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
+        << ",\"emsCompletionMin\":" << plan.emsCompletionMin << ",\"shortfall\":";
+    if (plan.shortfall)
+        out << "{\"min\":" << plan.shortfallMin << ",\"demand\":" << plan.shortfallDemand << ",\"beds\":" << plan.shortfallBeds
+            << ",\"tentPlaces\":" << plan.shortfallTentPlaces << ",\"emsQuota\":" << plan.shortfallEmsQuota << "}";
+    else
+        out << "null";
+    out << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
         << ",\"maxFlowVehHr\":" << in.before.maxFlowVehHr << ",\"cutRoads\":[";
     for (size_t i = 0; i < in.before.cutRoads.size(); ++i) out << sep(i) << in.before.cutRoads[i];
     out << "]\n}\n";

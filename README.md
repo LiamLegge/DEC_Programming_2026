@@ -162,6 +162,19 @@ finish it. A van heading to a pickup turns back and its people wait again; a
 van with passengers aboard keeps them and is re-routed to a shelter. Re-planning
 order: loaded vans, then EMS dispatch, then cars.
 
+**Oversubscribed shelters.** EMS gets priority on the *roads*, but not on
+scarce *beds*. At the start of each planning round (t = 0 and after each event)
+the planner compares the people still needing a place with the free beds plus
+the tents waiting cars carry. If demand is larger, places are shared in
+proportion to need: with B free beds, k = EMS demand / car demand and r tent
+places per car evacuee, EMS may fill k·B / (k + 1 − r) beds and car evacuees
+get the rest plus the tents they bring (tents only exist for cars that get
+in). A final EMS pass hands on any places nobody else could use. The report
+prints a SHELTER SHORTFALL line and a network-level preventative action.
+Example: the updated town file has 174,444 people for 4,321 beds; 5,105 are
+sheltered (4,416 by car, 689 by EMS, matching EMS's 15% share of demand)
+instead of every bed going to EMS.
+
 **Tents.** `TENT_CAR_SHARE` (10%) of all cars, rounded down and split across
 zones by largest remainder, carry a `TENT_CAPACITY` (4) person tent. A tent is
 pitched at the shelter its car reaches and adds 4 places there, so a shelter

@@ -112,6 +112,11 @@ struct PlanResult {
     int carCompletionMin = 0;         // latest car arrival
     int emsCompletionMin = 0;         // latest EMS drop-off
     int completionMin = 0;            // the later of the two
+    // Shelter shortfall: the first planning round in which more people needed a
+    // place than were left. Places were then shared in proportion to need.
+    bool shortfall = false;
+    int shortfallMin = 0;
+    long long shortfallDemand = 0, shortfallBeds = 0, shortfallTentPlaces = 0, shortfallEmsQuota = 0;
 };
 
 class Planner {
@@ -171,6 +176,8 @@ private:
     bool addPopulation(int node, int t, long long people);
     void assignInitialTents();
     void planEms();
+    void shareShelterPlaces(int t);
+    void planRound(int t);
 
     // Events
     void applyEvent(const Event& ev, int t, std::vector<std::string>& notes);
@@ -187,6 +194,10 @@ private:
     std::vector<long long> shelterUsed_;
     std::vector<long long> shelterTents_;
     long long carsTotal_ = 0, tentsTotal_ = 0;  // running totals for tent apportionment
+    long long emsQuota_ = -1, emsPlaced_ = 0;   // EMS share of scarce places this round (-1 = no limit)
+    bool shortfall_ = false;
+    int shortfallMin_ = 0;
+    long long shortfallDemand_ = 0, shortfallBeds_ = 0, shortfallTentPlaces_ = 0, shortfallEmsQuota_ = 0;
 
     std::vector<EmsVehicle> vans_;
     std::vector<int> vanNode_, vanReady_;     // where/when each van is next free

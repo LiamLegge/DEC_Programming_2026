@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Planner Works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Same palette as demo.html */
+:root {
+  --bg: #0b1220; --panel: #121b2e; --line: #23304a; --text: #e8edf6; --muted: #8d9bb5;
+  --hazard: #f59e0b; --coord: #2dd4bf; --shelter: #60a5fa;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+main { max-width: 1500px; margin: 0 auto; padding: 5vh 16px 6vh; }
+.kicker { color: var(--coord); text-transform: uppercase; letter-spacing: .18em; font-size: 13px; font-weight: 600;
+  text-align: center; margin-bottom: 1rem; }
+h1 { font-size: clamp(28px, 3.6vw, 52px); line-height: 1.08; font-weight: 800; margin: 0 auto 1rem; text-align: center;
+  letter-spacing: -.02em; max-width: 22ch; }
+h1 em { font-style: normal; color: var(--coord); }
+.lede { color: var(--muted); font-size: clamp(15px, 1.4vw, 19px); max-width: 60ch; margin: 0 auto 4vh; text-align: center;
+  line-height: 1.5; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 24px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+.card .n { color: var(--coord); font-weight: 700; font-size: 13px; letter-spacing: .1em; }
+.card h2 { margin: 6px 0 6px; font-size: 21px; }
+.card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+.card code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--text); }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: Inter, system-ui, sans-serif; }
+svg .title { font-size: 17px; font-weight: 600; fill: var(--text); }
+svg .sub { font-size: 14px; fill: var(--muted); }
+svg .lbl { font-size: 14px; fill: var(--muted); }
+svg .step { fill: #18233a; stroke: var(--line); stroke-width: 1.2; }
+svg .cars { fill: rgba(45, 212, 191, .12); stroke: var(--coord); stroke-width: 1.2; }
+svg .ems { fill: rgba(96, 165, 250, .12); stroke: var(--shelter); stroke-width: 1.2; }
+svg .event { fill: rgba(245, 158, 11, .12); stroke: var(--hazard); stroke-width: 1.2; }
+svg .arr { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; margin-top: 28px; color: var(--muted); font-size: 14px; }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px;
+  vertical-align: -1px; border: 1.2px solid; }
+.legend .l-cars::before { background: rgba(45, 212, 191, .12); border-color: var(--coord); }
+.legend .l-ems::before { background: rgba(96, 165, 250, .12); border-color: var(--shelter); }
+.legend .l-event::before { background: rgba(245, 158, 11, .12); border-color: var(--hazard); }
+.legend .l-step::before { background: #18233a; border-color: var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">The algorithm</div>
+  <h1>How the planner <em>routes everyone</em></h1>
+  <p class="lede">Each chart zooms in on one box of the chart before it: the whole run, one planning round, and the
+    CCRP loop that routes the cars.</p>
+
+  <div class="charts">
+    <section class="card">
+      <div class="n">01</div>
+      <h2>The whole run</h2>
+      <p>Plan once at minute 0. When a live event fires, cancel every leg that has not started and re-plan from where
+        each vehicle is. <code>Planner::run</code></p>
+      <svg viewBox="0 0 680 500" role="img" aria-labelledby="f1t">
+        <title id="f1t">Read the scenario, split residents, plan a round at minute 0, re-plan after each event, then write the report.</title>
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#8d9bb5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+        <rect class="step" x="100" y="20" width="300" height="60" rx="10"/>
+        <text class="title" x="250" y="42" text-anchor="middle" dominant-baseline="central">Read scenario</text>
+        <text class="sub" x="250" y="62" text-anchor="middle" dominant-baseline="central">Roads, shelters, people, events</text>
+        <line class="arr" x1="250" y1="80" x2="250" y2="114" marker-end="url(#a1)"/>
+        <rect class="step" x="100" y="116" width="300" height="60" rx="10"/>
+        <text class="title" x="250" y="138" text-anchor="middle" dominant-baseline="central">Split residents</text>
+        <text class="sub" x="250" y="158" text-anchor="middle" dominant-baseline="central">Car convoys, tents, EMS pickups</text>
+        <line class="arr" x1="250" y1="176" x2="250" y2="210" marker-end="url(#a1)"/>
+        <rect class="cars" x="100" y="212" width="300" height="60" rx="10"/>
+        <text class="title" x="250" y="234" text-anchor="middle" dominant-baseline="central">Planning round</text>
+        <text class="sub" x="250" y="254" text-anchor="middle" dominant-baseline="central">EMS first, then cars (chart 02)</text>
+        <line class="arr" x1="250" y1="272" x2="250" y2="298" marker-end="url(#a1)"/>
+        <polygon class="step" points="250,300 330,340 250,380 170,340"/>
+        <text class="title" x="250" y="340" text-anchor="middle" dominant-baseline="central">More events?</text>
+        <line class="arr" x1="330" y1="340" x2="398" y2="340" marker-end="url(#a1)"/>
+        <text class="lbl" x="362" y="328" text-anchor="middle">yes</text>
+        <rect class="event" x="400" y="310" width="240" height="60" rx="10"/>
+        <text class="title" x="520" y="332" text-anchor="middle" dominant-baseline="central">Event fires at minute T</text>
+        <text class="sub" x="520" y="352" text-anchor="middle" dominant-baseline="central">Cancel legs not yet started</text>
+        <path class="arr" d="M520 310 L520 242 L402 242" marker-end="url(#a1)"/>
+        <text class="lbl" x="530" y="280">re-plan from T</text>
+        <line class="arr" x1="250" y1="380" x2="250" y2="414" marker-end="url(#a1)"/>
+        <text class="lbl" x="262" y="400">no</text>
+        <rect class="step" x="100" y="416" width="300" height="60" rx="10"/>
+        <text class="title" x="250" y="438" text-anchor="middle" dominant-baseline="central">Write plan and report</text>
+        <text class="sub" x="250" y="458" text-anchor="middle" dominant-baseline="central">Routes, EMS runs, stranded</text>
+      </svg>
+    </section>
+
+    <section class="card">
+      <div class="n">02</div>
+      <h2>One planning round</h2>
+      <p>EMS vans go first so they get priority on the roads. A second pass hands out any places the fair shares left
+        unused. <code>planRound</code></p>
+      <svg viewBox="0 0 680 500" role="img" aria-labelledby="f2t">
+        <title id="f2t">Check for a shelter shortfall, dispatch EMS vans, route cars with CCRP, then lift quotas and run both again.</title>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#8d9bb5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+        <rect class="step" x="150" y="40" width="380" height="64" rx="10"/>
+        <text class="title" x="340" y="63" text-anchor="middle" dominant-baseline="central">Check shelter shortfall</text>
+        <text class="sub" x="340" y="83" text-anchor="middle" dominant-baseline="central">If short, every zone gets the same share</text>
+        <line class="arr" x1="340" y1="104" x2="340" y2="146" marker-end="url(#a2)"/>
+        <rect class="ems" x="150" y="148" width="380" height="64" rx="10"/>
+        <text class="title" x="340" y="171" text-anchor="middle" dominant-baseline="central">Dispatch EMS vans</text>
+        <text class="sub" x="340" y="191" text-anchor="middle" dominant-baseline="central">Soonest-free van, nearest waiting group</text>
+        <line class="arr" x1="340" y1="212" x2="340" y2="254" marker-end="url(#a2)"/>
+        <rect class="cars" x="150" y="256" width="380" height="64" rx="10"/>
+        <text class="title" x="340" y="279" text-anchor="middle" dominant-baseline="central">Route cars with CCRP</text>
+        <text class="sub" x="340" y="299" text-anchor="middle" dominant-baseline="central">Earliest shelter arrival first (chart 03)</text>
+        <line class="arr" x1="340" y1="320" x2="340" y2="362" marker-end="url(#a2)"/>
+        <rect class="step" x="150" y="364" width="380" height="64" rx="10"/>
+        <text class="title" x="340" y="387" text-anchor="middle" dominant-baseline="central">Lift quotas, run both again</text>
+        <text class="sub" x="340" y="407" text-anchor="middle" dominant-baseline="central">Fill places nobody else could use</text>
+      </svg>
+    </section>
+
+    <section class="card">
+      <div class="n">03</div>
+      <h2>The CCRP car loop</h2>
+      <p>Always route the group that reaches safety soonest, and send only the cars the tightest road minute and the
+        shelter can take. <code>planCars</code> / <code>commit</code></p>
+      <svg viewBox="0 0 680 500" role="img" aria-labelledby="f3t">
+        <title id="f3t">Search every waiting group; if no path is found the round ends, otherwise pick the earliest arrival, send the cars that fit, reserve capacity and repeat.</title>
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#8d9bb5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+        <rect class="cars" x="100" y="40" width="300" height="64" rx="10"/>
+        <text class="title" x="250" y="63" text-anchor="middle" dominant-baseline="central">Search every waiting group</text>
+        <text class="sub" x="250" y="83" text-anchor="middle" dominant-baseline="central">Time-aware Dijkstra to shelter</text>
+        <line class="arr" x1="250" y1="104" x2="250" y2="140" marker-end="url(#a3)"/>
+        <polygon class="step" points="250,142 330,184 250,226 170,184"/>
+        <text class="title" x="250" y="184" text-anchor="middle" dominant-baseline="central">Path found?</text>
+        <line class="arr" x1="330" y1="184" x2="438" y2="184" marker-end="url(#a3)"/>
+        <text class="lbl" x="384" y="172" text-anchor="middle">no</text>
+        <rect class="step" x="440" y="152" width="200" height="64" rx="10"/>
+        <text class="title" x="540" y="175" text-anchor="middle" dominant-baseline="central">Round done</text>
+        <text class="sub" x="540" y="195" text-anchor="middle" dominant-baseline="central">The rest are stranded</text>
+        <line class="arr" x1="250" y1="226" x2="250" y2="262" marker-end="url(#a3)"/>
+        <text class="lbl" x="262" y="248">yes</text>
+        <rect class="cars" x="100" y="264" width="300" height="64" rx="10"/>
+        <text class="title" x="250" y="287" text-anchor="middle" dominant-baseline="central">Pick the earliest arrival</text>
+        <text class="sub" x="250" y="307" text-anchor="middle" dominant-baseline="central">Across all waiting groups</text>
+        <line class="arr" x1="250" y1="328" x2="250" y2="364" marker-end="url(#a3)"/>
+        <rect class="cars" x="100" y="366" width="300" height="64" rx="10"/>
+        <text class="title" x="250" y="389" text-anchor="middle" dominant-baseline="central">Send cars that fit, reserve</text>
+        <text class="sub" x="250" y="409" text-anchor="middle" dominant-baseline="central">Tightest road slot, shelter room</text>
+        <path class="arr" d="M100 398 L56 398 L56 72 L98 72" marker-end="url(#a3)"/>
+        <text class="lbl" x="250" y="462" text-anchor="middle">The rest of a group that did not fit waits for its next route</text>
+      </svg>
+    </section>
+  </div>
+
+  <div class="legend">
+    <span class="l-cars">Car routing</span>
+    <span class="l-ems">EMS</span>
+    <span class="l-event">Live event</span>
+    <span class="l-step">Bookkeeping</span>
+  </div>
+</main>
+</body>
+</html>

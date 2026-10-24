@@ -1,0 +1,24 @@
+# DEC 2026 Programming Case - Dynamic Disruption Scenario Input File
+================================================
+NODES: 6
+LOCATIONS: A, B, C, D, E, F
+SHELTERS: A, B
+SHELTER_CAPACITIES: A:1200, B:1500
+POPULATIONS: B:600, D:400, E:800, F:500,
+ADDED_ZONE_G:300
+VEHICLE_OCCUPANCY: 2.5
+
+# DYNAMIC EVENTS AT T=30 MINS:
+# - Road C-D status changes to Closed
+# - Road B-C status changes to Reduced (50%)
+
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 4, Reduced
+C-D, 5, 600, 7, Closed
+B-E, 4, 300, 6, Normal
+D-F, 4, 350, 6, Normal
+E-F, 3, 500, 5, Normal
+
+# Test case "stationed" (base: dynamic.txt): The advisor's recommendation for the dynamic scenario, applied.
+EMS_STATIONED: D:2

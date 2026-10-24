@@ -3,74 +3,143 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evacuation Planner Explained</title>
+<title>Evacuation Planner</title>
 <style>
 :root {
   --bg: #f7f6f2; --surface: #ffffff; --surface-2: #f0eee8; --ink: #1d1d1b; --ink-2: #55534d; --ink-3: #8a877f;
-  --line: #dedbd2; --accent: #c2410c; --accent-soft: #fde7da; --good: #15803d; --warn: #b45309; --bad: #b91c1c;
-  --edge: #b9b5aa; --canvas: #fbfaf7; --code: #f1efe9;
+  --line: #dedbd2; --accent: #c2410c; --accent-soft: #fde7da; --good: #15803d; --good-soft: #dcfce7; --warn: #b45309; --bad: #b91c1c; --bad-soft: #fee2e2;
+  --edge: #c9c5ba; --canvas: #fbfaf7; --code: #f1efe9;
   --z1: #2563eb; --z2: #c026d3; --z3: #0d9488; --z4: #ca8a04; --z5: #7c3aed; --z6: #db2777; --z7: #0891b2; --z8: #65a30d;
   --radius: 10px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141412; --surface: #1d1c1a; --surface-2: #262522; --ink: #ecebe6; --ink-2: #b4b1a8; --ink-3: #7f7c74;
-    --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
-    --edge: #55534d; --canvas: #191917; --code: #23221f;
+    --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --good-soft: #14301d; --warn: #fbbf24; --bad: #f87171; --bad-soft: #3b1717;
+    --edge: #4a4843; --canvas: #191917; --code: #23221f;
     --z1: #60a5fa; --z2: #e879f9; --z3: #2dd4bf; --z4: #facc15; --z5: #a78bfa; --z6: #f472b6; --z7: #22d3ee; --z8: #a3e635;
   }
 }
 :root[data-theme="dark"] {
   --bg: #141412; --surface: #1d1c1a; --surface-2: #262522; --ink: #ecebe6; --ink-2: #b4b1a8; --ink-3: #7f7c74;
-  --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
-  --edge: #55534d; --canvas: #191917; --code: #23221f;
+  --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --good-soft: #14301d; --warn: #fbbf24; --bad: #f87171; --bad-soft: #3b1717;
+  --edge: #4a4843; --canvas: #191917; --code: #23221f;
   --z1: #60a5fa; --z2: #e879f9; --z3: #2dd4bf; --z4: #facc15; --z5: #a78bfa; --z6: #f472b6; --z7: #22d3ee; --z8: #a3e635;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); }
-code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
+code, pre { font-family: var(--mono); font-size: 0.87em; }
 code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
-pre { background: var(--code); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; line-height: 1.5; margin: 0; }
-h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; }
-h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 12px; }
-h2 { font-size: 1.7rem; margin: 0 0 6px; }
-h3 { font-size: 1.1rem; margin: 22px 0 6px; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
-header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-header.top .wrap { display: flex; align-items: center; gap: 18px; height: 52px; overflow-x: auto; white-space: nowrap; }
-header.top b { font-size: 0.95rem; }
-header.top nav { display: flex; gap: 14px; font-size: 0.88rem; }
+pre { background: var(--code); padding: 12px 14px; border-radius: var(--radius); overflow: auto; line-height: 1.45; margin: 0; }
+h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); margin: 0 0 8px; }
+h2 { font-size: 1.5rem; margin: 0 0 4px; }
+h3 { font-size: 1.05rem; margin: 18px 0 6px; }
+h4 { font-size: .95rem; margin: 0 0 6px; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; gap: 18px; height: 50px; overflow-x: auto; white-space: nowrap; }
+header.top nav { display: flex; gap: 16px; font-size: .88rem; }
 header.top nav a { color: var(--ink-2); text-decoration: none; }
 header.top nav a:hover { color: var(--accent); }
-.hero { padding: 56px 0 30px; }
-.hero p.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 760px; margin: 0; }
-.pill { display: inline-block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
-section { padding: 44px 0; border-top: 1px solid var(--line); }
-section > .wrap > p.sub { color: var(--ink-2); max-width: 780px; margin: 0 0 22px; }
-.grid { display: grid; gap: 14px; }
-.g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-.g3 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
-.card h4 { margin: 0 0 4px; font-size: 1rem; }
-.card .tag { font-size: 0.75rem; color: var(--ink-3); }
-.card ul { margin: 8px 0 0; padding-left: 18px; }
-.card li { margin: 2px 0; }
-.card.chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.pro { color: var(--good); } .con { color: var(--bad); }
+.hero { padding: 32px 0 20px; }
+.hero p { color: var(--ink-2); max-width: 780px; margin: 0; font-size: 1.02rem; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.chip { font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
+section { padding: 32px 0; border-top: 1px solid var(--line); }
+p.sub { color: var(--ink-2); max-width: 820px; margin: 0 0 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.grid { display: grid; gap: 12px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.muted { color: var(--ink-3); font-size: .85rem; }
 .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.9rem; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; font-size: .82rem; }
 tr:last-child td { border-bottom: none; }
-tr.chosen td { background: var(--accent-soft); }
-.y { color: var(--good); font-weight: 600; } .n { color: var(--bad); font-weight: 600; } .m { color: var(--warn); font-weight: 600; }
-.num { font-variant-numeric: tabular-nums; text-align: right; }
-.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; margin: 16px 0; }
-.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-.steps li { counter-increment: s; position: relative; padding: 0 0 12px 40px; }
-.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 0.85rem; display: grid; place-items: center; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button { font: inherit; color: var(--ink); border: 1px solid var(--line); background: var(--surface-2); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: .86rem; }
+button:hover { border-color: var(--ink-3); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; }
+button:disabled { opacity: .5; cursor: default; }
+select, input[type=number], textarea { font: inherit; color: var(--ink); border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; }
+select { padding: 6px 8px; width: 100%; }
+textarea { width: 100%; min-height: 220px; padding: 8px; font-family: var(--mono); font-size: .74rem; line-height: 1.4; resize: vertical; background: var(--code); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ok { color: var(--good); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+.tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: #fff; vertical-align: middle; }
+.tag.HIGH, .tag.high { background: var(--bad); } .tag.MEDIUM, .tag.med { background: var(--warn); } .tag.LOW, .tag.low { background: var(--good); }
+
+/* ---------- playground ---------- */
+.play { display: grid; grid-template-columns: 290px 1fr; gap: 14px; align-items: start; }
+@media (max-width: 920px) { .play { grid-template-columns: 1fr; } }
+.side .card + .card { margin-top: 10px; }
+.side h4 { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
+.setting { margin: 8px 0 10px; }
+.setting .lab { display: flex; justify-content: space-between; font-size: .86rem; }
+.setting .lab b { font-variant-numeric: tabular-nums; }
+.setting .hint { font-size: .74rem; color: var(--ink-3); }
+.toggle { display: flex; gap: 8px; align-items: flex-start; font-size: .86rem; margin: 6px 0; cursor: pointer; }
+.toggle small { display: block; color: var(--ink-3); font-size: .74rem; line-height: 1.3; }
+.headline { font-size: 1.05rem; font-weight: 600; padding: 10px 14px; border-radius: var(--radius); margin-bottom: 10px; }
+.headline.good { background: var(--good-soft); color: var(--good); }
+.headline.bad { background: var(--bad-soft); color: var(--bad); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.tile b { display: block; font: 600 1.25rem var(--mono); }
+.tile span { font-size: .75rem; color: var(--ink-3); }
+.stage { position: relative; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.stage canvas { display: block; width: 100%; height: 440px; touch-action: none; }
+@media (max-width: 600px) { .stage canvas { height: 340px; } }
+.stage .clock { position: absolute; left: 12px; bottom: 8px; font: 600 1.2rem var(--mono); }
+.stage .maptools { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
+.stage .maptools button { padding: 3px 8px; font-size: .76rem; background: color-mix(in srgb, var(--surface) 90%, transparent); }
+.stage .maptools button.on { border-color: var(--accent); color: var(--accent); }
+.banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 4px 12px; border-radius: 999px; font-size: .82rem; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 70%; text-align: center; }
+.banner.show { opacity: 1; }
+.legend { position: absolute; right: 8px; top: 40px; font-size: .74rem; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); padding: 8px 10px; border-radius: 8px; line-height: 1.6; display: none; }
+.legend.show { display: block; }
+.legend i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: .78rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.12); display: none; max-width: 240px; }
+.transport { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.transport input[type=range] { flex: 1; }
+.ticks { position: relative; height: 14px; }
+.ticks span { position: absolute; transform: translateX(-50%); font-size: .66rem; color: var(--bad); font-weight: 700; cursor: pointer; }
+.narr { font-size: .88rem; color: var(--ink-2); min-height: 1.4em; margin: 4px 0 8px; }
+.chart canvas { width: 100%; height: 120px; display: block; }
+.tabs { display: flex; gap: 2px; margin-top: 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--ink-2); }
+.tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.pane { display: none; padding-top: 10px; }
+.pane.on { display: block; }
+.trace { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.trace div { padding: 5px 10px; border-bottom: 1px solid var(--line); font-size: .8rem; cursor: pointer; display: grid; grid-template-columns: 46px 1fr; gap: 6px; }
+.trace div:hover { background: var(--surface-2); }
+.trace div.sel { background: var(--accent-soft); }
+.trace div.ev { color: var(--bad); font-weight: 600; }
+.trace .k { color: var(--ink-3); font-family: var(--mono); }
+.status { font-size: .84rem; color: var(--ink-3); }
+.progress { height: 5px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+/* ---------- cases ---------- */
+tr.case:hover td { background: var(--surface-2); }
+tr.case.sel td { background: var(--accent-soft); }
+.checks span { margin-right: 3px; }
+/* ---------- assumptions & gaps ---------- */
+.alist { margin: 0; padding: 0; list-style: none; }
+.alist li { padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.alist li:last-child { border-bottom: none; }
+.alist .val { font-family: var(--mono); font-size: .8rem; color: var(--accent); text-align: right; }
+.alist .why { grid-column: 1 / -1; font-size: .8rem; color: var(--ink-3); }
+.gap { padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+.gap:last-child { border-bottom: none; }
+.gap .fix { display: block; font-size: .8rem; color: var(--ink-3); margin-top: 2px; }
 svg.diagram { width: 100%; height: auto; display: block; }
 svg.diagram text { fill: var(--ink); font: 13px system-ui, sans-serif; }
 svg.diagram .muted { fill: var(--ink-3); font-size: 11.5px; }
@@ -78,434 +147,261 @@ svg.diagram .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5;
 svg.diagram .box.hot { stroke: var(--accent); stroke-width: 2; }
 svg.diagram .arrow { stroke: var(--ink-3); stroke-width: 1.5; fill: none; marker-end: url(#ah); }
 svg.diagram .ahead { fill: var(--ink-3); }
-
-/* ---------- viewer ---------- */
-.viewer { display: grid; grid-template-columns: 300px 1fr; gap: 14px; align-items: start; }
-@media (max-width: 900px) { .viewer { grid-template-columns: 1fr; } }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
-.panel h4 { margin: 0 0 8px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
-.panel + .panel { margin-top: 12px; }
-label.opt { display: flex; gap: 8px; align-items: flex-start; font-size: 0.88rem; margin: 6px 0; cursor: pointer; }
-label.opt span small { display: block; color: var(--ink-3); font-size: 0.78rem; line-height: 1.35; }
-select, textarea, button, input[type=file] { font: inherit; color: var(--ink); }
-select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
-textarea { width: 100%; min-height: 170px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--code); font-family: var(--mono); font-size: 0.76rem; line-height: 1.4; resize: vertical; }
-button { border: 1px solid var(--line); background: var(--surface-2); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; }
-button:hover { border-color: var(--ink-3); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.primary:hover { filter: brightness(1.08); }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.err { color: var(--bad); font-size: 0.85rem; white-space: pre-wrap; }
-.stage { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius); position: relative; overflow: hidden; }
-.stage canvas { display: block; width: 100%; height: 470px; touch-action: none; }
-@media (max-width: 600px) { .stage canvas { height: 360px; } }
-.banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 92%; text-align: center; }
-.banner.show { opacity: 1; }
-.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.12); display: none; max-width: 240px; }
-.clock { position: absolute; left: 12px; bottom: 10px; font: 600 1.4rem var(--mono); color: var(--ink); }
-.clock small { font-size: 0.75rem; color: var(--ink-3); font-weight: 400; }
-.legend { position: absolute; right: 10px; bottom: 8px; font-size: 0.74rem; color: var(--ink-2); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 6px 8px; border-radius: 8px; line-height: 1.5; }
-.legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
-.transport { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
-.transport input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
-.ticks { position: relative; height: 16px; margin: 2px 0 0; }
-.ticks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.68rem; color: var(--bad); font-weight: 700; cursor: pointer; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
-.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
-.stat b { display: block; font: 600 1.25rem var(--mono); }
-.stat span { font-size: 0.75rem; color: var(--ink-3); }
-.narr { margin-top: 12px; font-size: 0.92rem; min-height: 3em; }
-.chartbox { margin-top: 12px; }
-.chartbox canvas { width: 100%; height: 150px; display: block; }
-.tabs { display: flex; gap: 4px; margin-top: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.tabs button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--ink-2); }
-.tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
-.tabpane { display: none; padding-top: 12px; }
-.tabpane.on { display: block; }
-.trace { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.trace div { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 0.82rem; cursor: pointer; display: grid; grid-template-columns: 54px 1fr; gap: 8px; }
-.trace div:hover { background: var(--surface-2); }
-.trace div.sel { background: var(--accent-soft); }
-.trace div.ev { color: var(--bad); font-weight: 600; }
-.trace .k { color: var(--ink-3); font-family: var(--mono); }
-.stepdetail { margin-top: 10px; }
-.sim-controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
-.sim-controls label { font-size: .88rem; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-.sim-controls input[type=number] { width: 90px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font: inherit; color: var(--ink); }
-.progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; flex-basis: 100%; }
-.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
-.vuln td.cell { text-align: center; font-variant-numeric: tabular-nums; font-size: .82rem; }
-.vuln th.sub { font-weight: 500; font-size: .75rem; color: var(--ink-3); text-align: center; }
-.plan-list { margin: 0; padding-left: 22px; }
-.plan-list > li { margin: 0 0 12px; }
-.plan-list ul { margin: 4px 0 0; padding-left: 18px; font-size: .92rem; }
-.type-card .big { font: 600 1.4rem var(--mono); }
-.type-card .muted { font-size: .82rem; color: var(--ink-2); }
-.risk { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 6px; vertical-align: middle; }
-.risk.HIGH { background: var(--bad); } .risk.MEDIUM { background: var(--warn); } .risk.LOW { background: var(--good); }
-.advice-card ul { margin: 6px 0 0; padding-left: 18px; }
-.advice-card .metrics { font-size: .82rem; color: var(--ink-2); margin-top: 2px; }
-.report pre { max-height: 460px; font-size: 0.78rem; }
-footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-top: 1px solid var(--line); }
+footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
 
 <header class="top"><div class="wrap">
-  <b>DEC 2026 · Evacuation Planner</b>
-  <nav>
-    <a href="#problem">Problem</a><a href="#approaches">Approaches</a><a href="#tradeoffs">Trade-offs</a>
-    <a href="#implementation">How it works</a><a href="#viewer">Live viewer</a><a href="#disasters">Disasters</a><a href="#results">Results</a><a href="#limits">Limits</a>
-  </nav>
+  <b style="font-size:.95rem">DEC 2026 · Evacuation Planner</b>
+  <nav><a href="#play">Playground</a><a href="#cases">Test cases</a><a href="#ahead">Plan ahead</a><a href="#assumptions">Assumptions</a><a href="#gaps">Gaps</a><a href="#how">How it works</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
-  <div class="pill">Dalhousie Engineering Competition · Programming case</div>
-  <h1>Routing a community out of harm's way</h1>
-  <p class="lede">The case asks for a program that sends residents to shelters over a road network with limited capacity, and keeps the plan valid when roads close mid-evacuation. This page compares the ways to attack that problem, explains the choices behind our C++ implementation, and lets you <a href="#viewer">run and watch it</a>. The planner in the viewer is a direct JavaScript port of the C++ code and gives identical plans.</p>
+  <h1>Evacuation planner</h1>
+  <p>Routes residents to shelters over a road network with hard capacity limits, re-plans when roads or shelters fail mid-evacuation, and sends EMS vans for people without a ride. Try scenarios below, change the assumptions, and compare the test cases. The planner on this page is the same algorithm as the C++ program and gives identical results.</p>
+  <div class="chips"><span class="chip">Greedy CCRP routing, never over capacity</span><span class="chip">Re-plans when events happen</span><span class="chip">EMS for people without a ride</span><span class="chip">Disaster simulation &amp; risk-aware mode</span></div>
 </div></div>
 
-<!-- =============================== PROBLEM =============================== -->
-<section id="problem"><div class="wrap">
-  <h2>The problem, as a graph</h2>
-  <p class="sub">Locations are nodes, roads are undirected edges. Each road has a travel time and a capacity in vehicles per hour, scaled by its condition. Some nodes hold people, some are shelters with a capacity.</p>
-  <div class="grid g2">
-    <div class="card">
-      <h4>Fixed by the case</h4>
-      <ul>
-        <li>Shelter and road capacities can never be exceeded; closed roads can't be used</li>
-        <li>Conditions scale capacity: Normal 100%, Reduced 50%, Hazardous 25%, Closed 0%</li>
-        <li>People become vehicles at a fixed occupancy (2.5 in the samples)</li>
-        <li>Input is only the organizer's <code>.txt</code>; output is one <code>.txt</code> report</li>
-        <li>Report: assignments, roads used, overloads, evacuated, remaining, critical roads, completion time</li>
-        <li>Scoring: 35% optimization, 25% dynamic handling, 20% assumptions, 20% presentation and code</li>
-      </ul>
-    </div>
-    <div class="card">
-      <h4>Left to the team</h4>
-      <ul>
-        <li>The algorithm, and how to weigh 7 objectives that pull against each other</li>
-        <li>How a road's capacity splits between the two directions</li>
-        <li>How time is modelled, and what "completion time" means</li>
-        <li>Whether a zone may be split across routes and shelters</li>
-        <li>What happens to vehicles already on a road when it closes</li>
-        <li>What to do when not everyone can be saved</li>
-      </ul>
-    </div>
-  </div>
-  <div class="callout">The core tension: <b>the fastest route for each zone is usually the same road</b>, and that road has a hard limit. Every approach below is a different way of trading travel time against that limit.</div>
-</div></section>
-
-<!-- =============================== APPROACHES =============================== -->
-<section id="approaches"><div class="wrap">
-  <h2>Approaches we considered</h2>
-  <p class="sub">Eight families of methods, from the trivial to the exact. They differ in whether they understand capacity, whether they understand <i>time</i> (when each car is where), and how much work they take to build in a competition day without a solver library.</p>
-
-  <div class="grid g3">
-    <div class="card">
-      <h4>1 · Shortest path per zone</h4><div class="tag">Dijkstra / A*</div>
-      <p>Send every zone down its fastest route to the nearest shelter.</p>
-      <ul><li class="pro">Trivial, instant, easy to explain</li><li class="con">Ignores capacity: everyone piles onto the same road</li><li class="con">Breaks constraints 2 and 3 on almost any real input</li></ul>
-    </div>
-    <div class="card">
-      <h4>2 · Max-flow / min-cut</h4><div class="tag">Edmonds–Karp, Dinic</div>
-      <p>Treat roads as pipes. Find the most vehicles per hour that can reach shelters.</p>
-      <ul><li class="pro">Exact, fast, names the bottleneck roads</li><li class="pro">Gives a hard lower bound on completion time</li><li class="con">No travel times and no schedule: a rate, not a plan</li></ul>
-    </div>
-    <div class="card">
-      <h4>3 · Static min-cost flow</h4><div class="tag">Transportation LP, successive shortest paths</div>
-      <p>Route a steady flow from zones to shelters at minimum total travel time.</p>
-      <ul><li class="pro">Optimal assignment, respects shelter capacity</li><li class="con">Steady-state: can't say when anyone arrives</li><li class="con">Completion time must be estimated afterwards</li></ul>
-    </div>
-    <div class="card">
-      <h4>4 · Time-expanded network</h4><div class="tag">Quickest flow, LP / ILP</div>
-      <p>Copy every node once per minute, then solve a flow on the copied graph.</p>
-      <ul><li class="pro">Provably optimal completion time</li><li class="con">Graph size grows by nodes × minutes; needs an LP solver</li><li class="con">Needs a guess of the time horizon up front</li></ul>
-    </div>
-    <div class="card chosen">
-      <h4>5 · CCRP <span class="tag">(what we built)</span></h4><div class="tag">Capacity Constrained Route Planner, Lu, George &amp; Shekhar 2005</div>
-      <p>Greedy over time: route whoever can reach safety soonest, reserve the road capacity they use, repeat.</p>
-      <ul><li class="pro">Never exceeds capacity, by construction</li><li class="pro">Fast, no solver, no horizon guess, handles time-varying capacity</li><li class="con">Heuristic: near-optimal, not guaranteed optimal</li></ul>
-    </div>
-    <div class="card">
-      <h4>6 · Traffic assignment</h4><div class="tag">BPR curves, Frank–Wolfe equilibrium</div>
-      <p>Model congestion as delay: roads slow down as they fill instead of having a hard cap.</p>
-      <ul><li class="pro">The standard transport-planning model; realistic slowdowns</li><li class="con">Soft capacity, so flow can exceed the limit (the case forbids it)</li><li class="con">Static, so it produces no schedule</li></ul>
-    </div>
-    <div class="card">
-      <h4>7 · Simulation + metaheuristics</h4><div class="tag">Genetic algorithm, simulated annealing, ant colony</div>
-      <p>Search over assignments and departure times, scoring each with a traffic simulation.</p>
-      <ul><li class="pro">Any objective weighting; can model anything</li><li class="con">Slow, random, many parameters to tune</li><li class="con">Hard to justify to judges ("the GA found it")</li></ul>
-    </div>
-    <div class="card">
-      <h4>8 · Rolling-horizon re-planning</h4><div class="tag">Model predictive control pattern</div>
-      <p>Not a solver itself: re-run whichever planner you use each time conditions change, starting from where everyone is now.</p>
-      <ul><li class="pro">Uses only information you'd really have at that moment</li><li class="pro">Works with any planner; we wrap CCRP in it</li><li class="con">Re-plans can reshuffle trips the event didn't affect</li></ul>
-    </div>
-  </div>
-
-  <h3>Side by side</h3>
-  <div class="tablewrap"><table>
-    <thead><tr><th>Approach</th><th>Hard road caps</th><th>Schedule over time</th><th>Mid-run events</th><th>Optimal?</th><th>Speed</th><th>Build effort in one day</th><th>Easy to explain</th></tr></thead>
-    <tbody>
-      <tr><td>Shortest path</td><td class="n">No</td><td class="m">Partial</td><td class="m">Re-run</td><td class="n">No</td><td class="y">Instant</td><td class="y">Low</td><td class="y">Yes</td></tr>
-      <tr><td>Max-flow / min-cut</td><td class="y">Yes</td><td class="n">No</td><td class="m">Re-run</td><td class="y">For throughput</td><td class="y">Fast</td><td class="y">Low–med</td><td class="y">Yes</td></tr>
-      <tr><td>Static min-cost flow</td><td class="y">Yes (as rates)</td><td class="n">No</td><td class="m">Re-run</td><td class="y">For static cost</td><td class="y">Fast</td><td class="m">Medium</td><td class="m">Mostly</td></tr>
-      <tr><td>Time-expanded LP</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Built in</td><td class="y">Yes</td><td class="m">Slow on big graphs</td><td class="n">High (solver)</td><td class="m">Hard</td></tr>
-      <tr class="chosen"><td><b>CCRP</b> (+ re-planning)</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="m">Near</td><td class="y">Fast</td><td class="y">Medium</td><td class="y">Yes, step by step</td></tr>
-      <tr><td>Traffic assignment (BPR)</td><td class="n">Soft</td><td class="n">No</td><td class="m">Re-run</td><td class="m">Equilibrium</td><td class="y">Fast</td><td class="m">Medium</td><td class="m">Mostly</td></tr>
-      <tr><td>Simulation + metaheuristic</td><td class="m">If penalized</td><td class="y">Yes</td><td class="y">Yes</td><td class="n">No guarantee</td><td class="n">Slow</td><td class="n">High</td><td class="n">Hard</td></tr>
-    </tbody>
-  </table></div>
-  <div class="callout"><b>Why CCRP:</b> it is the only option that satisfies the hard constraints, produces a timed plan, handles changing capacity, and can be coded and explained within the competition. We then <b>borrowed the best parts of two others</b>: max-flow (2) to name bottlenecks and to measure how far our plan is from the theoretical best, and the BPR curve (6) as an optional congestion delay.</div>
-</div></section>
-
-<!-- =============================== TRADE-OFFS =============================== -->
-<section id="tradeoffs"><div class="wrap">
-  <h2>Design decisions and their trade-offs</h2>
-  <p class="sub">Choosing CCRP still leaves many smaller decisions. Each one below is also an "engineering assumption" the judges will ask about. Rows marked with a flag can be switched in the viewer so you can show their effect.</p>
-  <div class="tablewrap"><table>
-    <thead><tr><th>Decision</th><th>What we chose</th><th>Alternative</th><th>Trade-off</th></tr></thead>
-    <tbody>
-      <tr><td>Time resolution</td><td>1-minute slots</td><td>5-minute slots, or continuous time</td><td>Matches the whole-minute travel times in the data. Finer is exact but slower; coarser rounds every trip up.</td></tr>
-      <tr><td>Spreading hourly capacity</td><td><code>⌊r(t+1)/60⌋ − ⌊rt/60⌋</code> vehicles in minute <i>t</i></td><td>Fractional <code>r/60</code> per minute</td><td>Whole vehicles only, and any 60 consecutive minutes admit exactly the hourly rate (500/h → 8 or 9 per minute).</td></tr>
-      <tr><td>Road direction</td><td>Decided per minute: one-way traffic gets 100% of capacity; if both directions are used in that minute, each gets 50%</td><td>Full capacity each way; one shared capacity; or fixed one-way/two-way designations per road</td><td>All roads treated the same. Outbound evacuation keeps 100% until an EMS van needs to drive in; that minute turns two-way. Realistic for a traffic-controlled evacuation, and the halves always add up to the road's capacity.</td></tr>
-      <tr><td>Car occupancy</td><td>6 people per car: everyone is alerted by phone at t=0, reports their situation in the app, and riders are matched to spare seats so every car leaves full</td><td>The file's 2.5 people/vehicle</td><td>Fewer, fuller cars clear the roads much faster (cars finish in ~35 min instead of ~70). Set by <code>CAR_OCCUPANCY</code>; the report notes the file's figure.</td></tr>
-      <tr><td>Tents</td><td>10% of cars carry a 4-person tent, reported in the app; each adds 4 places at the shelter the car reaches</td><td>No tents; 10% of people own one</td><td>Shelters can take more than their bed count, and the app tells each shelter how many places it needs. Set by <code>TENT_CAR_SHARE</code> / <code>TENT_CAPACITY</code>.</td></tr>
-      <tr><td>Who drives</td><td>85% of residents leave by car; the rest (rounded up per zone) wait for EMS</td><td>Everyone drives; a per-zone access rate</td><td>Models people without a car or unable to drive. Set by <code>CAR_ACCESS</code>. "Everyone has a car" in the results shows what it costs.</td></tr>
-      <tr><td>EMS fleet</td><td>2 vans × 10 seats at every shelter open at the start, 5 min to load</td><td>Buses; unlimited vehicles; vans at a depot</td><td>The fleet size usually sets the finish time; the EMS fleet bound shows how close we get. Set by the <code>EMS_*</code> keys.</td></tr>
-      <tr><td>EMS priority</td><td>EMS is planned first and gets road capacity first; cars use what is left</td><td>Cars first; one shared queue</td><td>EMS runs are the longest chain and serve the most vulnerable, so they decide completion. Cars barely slow down because vans are few.</td></tr>
-      <tr><td>EMS dispatch</td><td>The van free soonest goes to the waiting group it can reach earliest, loads as many as fit, and drops at the earliest-reachable shelter with room</td><td>Largest group first; fixed van-to-zone assignment; multi-stop runs</td><td>Simple and explainable; within a few percent of the fleet bound on the sample. Multi-stop runs could help when groups are small.</td></tr>
-      <tr><td>Waiting</td><td>Vehicles may wait at a node for road space</td><td>No waiting; reject full roads</td><td>Keeps the time-dependent Dijkstra exact and models queuing. Ignores how many cars an intersection can physically hold.</td></tr>
-      <tr><td>Who goes next</td><td>Whoever can reach a shelter <b>earliest</b></td><td>Largest zone first, most-at-risk first</td><td>The CCRP rule; it targets completion time. It has no notion of risk priority (e.g. a zone next to the fire).</td></tr>
-      <tr><td>Splitting zones</td><td>Zones split freely across routes and shelters</td><td>One route per zone</td><td>Much better throughput, but more instructions for officials to relay. The report groups identical routes back together.</td></tr>
-      <tr><td>People → vehicles</td><td>Round up per zone; split groups carry a proportional share</td><td>Round per split; fractional vehicles</td><td>Never under-counts vehicles; a zone's last car may be part-empty.</td></tr>
-      <tr><td>Residents at a shelter node</td><td>Shelter in place, up to its capacity (including people without a car)</td><td>Evacuate them too</td><td>Uses no road capacity; Node B's 600 take 600 of Shelter B's 1,500 beds.</td></tr>
-      <tr><td>Congestion <small>(flag)</small></td><td>Hard caps only by default</td><td><code>--bpr</code>: <code>t₀·(1+0.15(v/c)⁴)</code> on last hour's load</td><td>Hard caps already respect the constraint exactly. BPR adds realism, but its estimate is approximate inside a greedy planner.</td></tr>
-      <tr><td>When events are known <small>(flag)</small></td><td>Reactive: learned when they happen</td><td><code>--foresight</code>: all events known at t=0</td><td>Reactive is honest about real information; foresight shows the value of an early warning.</td></tr>
-      <tr><td>What gets re-planned</td><td>Every trip leg not started by T</td><td>Only trips using the affected road</td><td>Simple and always consistent (freed capacity gets reused), but may reshuffle unaffected trips.</td></tr>
-      <tr><td>Vehicles on a road that closes</td><td>Allowed to finish that road; an EMS van with passengers aboard is re-routed to a shelter with room</td><td>Turned back mid-road</td><td>Avoids "teleporting" vehicles; passengers are never dropped mid-route.</td></tr>
-      <tr><td>Closing shelter</td><td>Keeps people inside and cars on their final road</td><td>Evict everyone</td><td>Realistic for a "stop admitting" order.</td></tr>
-      <tr><td>Risk-aware mode <small>(toggle)</small></td><td>Optional penalties learned from simulated disasters: road closure and shelter loss probabilities, zone vulnerability; weights tuned on training disasters, kept only if they help on held-out ones</td><td>Plain earliest-arrival greedy</td><td>Fewer people stranded when disasters strike, sometimes at a few minutes' extra finish time when nothing goes wrong (the "cost of caution", shown in the evaluation).</td></tr>
-      <tr><td>Measuring quality</td><td>Lower bound in every report: the largest of car max-flow, longest car trip, longest EMS run, and total EMS van-minutes ÷ vans</td><td>No benchmark</td><td>Lets us say "within X% of the best possible" (2.4% on the initial scenario), which is strong evidence for the 35% optimization score.</td></tr>
-      <tr><td>Input handling</td><td>Tolerant parser that notes every guess</td><td>Strict parser</td><td>The sample files contain inconsistencies (events only in comments, zone G with no roads, a trailing comma). New files may too.</td></tr>
-    </tbody>
-  </table></div>
-</div></section>
-
-<!-- =============================== IMPLEMENTATION =============================== -->
-<section id="implementation"><div class="wrap">
-  <h2>How our implementation works</h2>
-  <p class="sub">Five C++ modules, about 1,900 lines. The pipeline runs top to bottom once per scenario file.</p>
-
-  <svg class="diagram" viewBox="0 0 1100 250" role="img" aria-label="Pipeline: input file to parser to planner to report, with max-flow analysis on the side">
-    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-    <rect class="box" x="10" y="40" width="150" height="70" rx="10"/><text x="85" y="70" text-anchor="middle">scenario.txt</text><text class="muted" x="85" y="90" text-anchor="middle">organizer input</text>
-    <rect class="box" x="210" y="40" width="170" height="70" rx="10"/><text x="295" y="70" text-anchor="middle">parser.cpp</text><text class="muted" x="295" y="90" text-anchor="middle">tolerant reader → Scenario</text>
-    <rect class="box hot" x="430" y="20" width="250" height="110" rx="10"/><text x="555" y="48" text-anchor="middle" style="font-weight:600">planner.cpp (CCRP)</text>
-    <text class="muted" x="555" y="70" text-anchor="middle">EMS dispatch first, then car CCRP</text><text class="muted" x="555" y="88" text-anchor="middle">per-minute 100% / 50+50% slots</text><text class="muted" x="555" y="106" text-anchor="middle">events → release → re-plan</text>
-    <rect class="box" x="730" y="40" width="170" height="70" rx="10"/><text x="815" y="70" text-anchor="middle">report.cpp</text><text class="muted" x="815" y="90" text-anchor="middle">checks + formatting</text>
-    <rect class="box" x="950" y="15" width="140" height="55" rx="10"/><text x="1020" y="40" text-anchor="middle">report.txt</text><text class="muted" x="1020" y="58" text-anchor="middle">required output</text>
-    <rect class="box" x="950" y="85" width="140" height="55" rx="10"/><text x="1020" y="110" text-anchor="middle">plan.json</text><text class="muted" x="1020" y="128" text-anchor="middle">--json, for this viewer</text>
-    <rect class="box" x="430" y="170" width="250" height="65" rx="10"/><text x="555" y="198" text-anchor="middle">maxflow.cpp (Dinic)</text><text class="muted" x="555" y="217" text-anchor="middle">bottleneck roads + lower bound</text>
-    <path class="arrow" d="M160 75 H205"/><path class="arrow" d="M380 75 H425"/><path class="arrow" d="M680 75 H725"/>
-    <path class="arrow" d="M900 65 L945 45"/><path class="arrow" d="M900 85 L945 108"/>
-    <path class="arrow" d="M295 110 V202 H425"/><path class="arrow" d="M680 202 H815 V115"/>
-  </svg>
-
-  <div class="grid g2" style="margin-top:18px">
-    <div>
-      <h3>Order of planning</h3>
-      <p>Each zone splits into a car group (85%) and an EMS request (15%). <b>EMS is planned first</b>: the van free soonest drives empty to the waiting group it can reach earliest, loads up to 10 people, and drives to the earliest-reachable shelter with room. Its road slots are reserved before any car is routed. Then the cars run through CCRP on the remaining capacity.</p>
-      <h3>The CCRP loop (cars)</h3>
-      <pre>pending = one car group per populated node, ready at t=0
-while some group can still reach a shelter:
-    for each pending group g:
-        p[g] = earliest-arrival path from g's node, leaving
-               no sooner than g.ready, to an open shelter with room
-    g* = the group whose path arrives first
-    flow = min(g*.vehicles,
-               room left at the shelter,
-               free slots on every road at the minute it's entered)
-    reserve those slots, add the people to the shelter
-    g*.vehicles -= flow   (drop the group once it's empty)</pre>
-      <p>The path search is Dijkstra where "distance" is <b>clock time</b>. Relaxing a road from node <i>u</i> at time <i>t</i> finds the first minute ≥ <i>t</i> with a free slot, so a full road means waiting, not failure. A road that is closed for good is skipped. EMS vans use the same search.</p>
-      <p><b>Free slots in a minute:</b> if nobody uses the other direction, the full slot minus what's already reserved. If someone does, each side is held to its half, and a direction can only open up if the other is still within its half.</p>
-    </div>
-    <div>
-      <h3>When an event fires at minute T</h3>
-      <ol class="steps">
-        <li><b>Apply it.</b> Change the road's capacity schedule from T on, close the shelter from T, or add a new group of people ready at T.</li>
-        <li><b>Release the future.</b> Every reserved leg that starts at or after T is cancelled and its slots freed. Legs already under way are kept.</li>
-        <li><b>Re-queue.</b> Each car group becomes pending again where it is at T, so U-turns happen naturally. A van on its way to a pickup turns back and its people wait again; a van with passengers aboard keeps them and needs a new route to a shelter.</li>
-        <li><b>Re-plan.</b> Loaded vans first, then EMS dispatch, then cars. Nothing before T is ever changed.</li>
-      </ol>
-      <h3>Guarantees the report re-checks</h3>
-      <ul>
-        <li>No road direction ever admits more vehicles in a minute than its limit (full one-way, half two-way), and the two directions together never exceed the road's slot</li>
-        <li>No leg enters a road while its condition is Closed</li>
-        <li>No shelter receives more people than its capacity</li>
-      </ul>
-    </div>
-  </div>
-
-  <h3>Files</h3>
-  <div class="tablewrap"><table>
-    <thead><tr><th>File</th><th>Role</th></tr></thead>
-    <tbody>
-      <tr><td><code>src/model.h</code></td><td>Scenario, Road and Event structs; node and road lookups</td></tr>
-      <tr><td><code>src/parser.cpp</code></td><td>Reads keys, the ROADS table, events in <code>#</code> comments or an <code>EVENTS:</code> block, conditions like <code>Reduced (50%)</code>; records every guess it makes</td></tr>
-      <tr><td><code>src/planner.cpp</code></td><td>Per-minute direction rule, time-dependent Dijkstra, EMS dispatch, car CCRP loop, event application, release and re-planning (cars and vans)</td></tr>
-      <tr><td><code>src/maxflow.cpp</code></td><td>Dinic max-flow for car traffic, min-cut roads, car trip bound, EMS run and fleet bounds, combined lower bound</td></tr>
-      <tr><td><code>src/report.cpp</code></td><td>Groups convoys into route instructions, rolling 60-minute utilization, capacity checks, assumptions, and the JSON export</td></tr>
-      <tr><td><code>src/main.cpp</code></td><td>Command line: <code>evac file.txt [-o out.txt] [--json plan.json] [--foresight] [--bpr]</code></td></tr>
-    </tbody>
-  </table></div>
-</div></section>
-
-<!-- =============================== VIEWER =============================== -->
-<section id="viewer"><div class="wrap">
-  <h2>Live viewer</h2>
-  <p class="sub">Pick a scenario, edit it if you like, set the options and press <b>Run planner</b>. The plan runs in your browser with the JavaScript port of the C++ planner. Press play to watch vehicles move, roads fill up, and events force a re-plan. Drag nodes to tidy the layout, and hover a road for details. You can also load a <code>plan.json</code> exported by <code>evac --json</code> to replay the C++ program's own output.</p>
-
-  <div class="viewer">
-    <div>
-      <div class="panel">
+<!-- =============================== PLAYGROUND =============================== -->
+<section id="play"><div class="wrap">
+  <h2>Playground</h2>
+  <p class="sub">Pick a scenario or test case, move the sliders, and the plan updates. Press play to watch it.</p>
+  <div class="play">
+    <div class="side">
+      <div class="card">
         <h4>Scenario</h4>
-        <select id="preset"></select>
-        <textarea id="scenarioText" spellcheck="false" aria-label="Scenario file text"></textarea>
+        <select id="caseSel" aria-label="Scenario or test case"></select>
+        <p class="muted" id="caseDesc" style="margin:6px 0 0"></p>
       </div>
-      <div class="panel">
-        <h4>Options</h4>
-        <label class="opt"><input type="checkbox" id="optForesight"><span>Foresight <small>Know every event at t=0 instead of reacting when it happens</small></span></label>
-        <label class="opt"><input type="checkbox" id="optBpr"><span>BPR congestion <small>Roads slow down as they fill: t₀·(1+0.15(v/c)⁴)</small></span></label>
-        <label class="opt"><input type="checkbox" id="optRisk"><span>Risk-aware <small>Avoid roads and shelters that often fail in simulated disasters and serve vulnerable zones first (trains on disaster runs first; weights only used if they help on held-out disasters)</small></span></label>
-        <p style="font-size:.78rem;color:var(--ink-3);margin:8px 0 0">Team assumptions come from the scenario text (defaults in brackets): <code>CAR_OCCUPANCY</code> [6], <code>CAR_ACCESS</code> [85%], <code>TENT_CAR_SHARE</code> [10%], <code>TENT_CAPACITY</code> [4], <code>EMS_VEHICLES_PER_SHELTER</code> [2], <code>EMS_VEHICLE_CAPACITY</code> [10], <code>EMS_LOAD_TIME</code> [5]. Add or edit those lines and press Run. Town-generator files (towns, routes, status) are read too.</p>
-        <div class="row" style="margin-top:10px">
-          <button class="primary" id="runBtn">Run planner</button>
-          <label class="row" style="font-size:.82rem;cursor:pointer"><input type="file" id="jsonFile" accept=".json,application/json" style="display:none"><span style="text-decoration:underline">Load C++ plan.json</span></label>
+      <div class="card">
+        <h4>Assumptions</h4>
+        <div id="settings"></div>
+        <button class="link" id="resetSettings">Reset to the file's values</button>
+      </div>
+      <div class="card">
+        <h4>Modes</h4>
+        <label class="toggle"><input type="checkbox" id="optForesight"><span>Foresight<small>Know every event at the start instead of reacting when it happens.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="optBpr"><span>Congestion delay (BPR)<small>Roads slow down as they fill.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="optRisk"><span>Risk-aware<small>Learn from simulated disasters which roads and shelters fail; trains first.</small></span></label>
+      </div>
+      <div class="card">
+        <details><summary style="cursor:pointer;font-size:.86rem">Edit the scenario file</summary>
+          <textarea id="scenarioText" spellcheck="false" aria-label="Scenario file text" style="margin-top:8px"></textarea>
+          <div class="row" style="margin-top:6px"><button id="applyText">Apply edits</button><button id="download">Download .txt</button></div>
+        </details>
+        <div class="row" style="margin-top:8px">
+          <label class="muted" style="cursor:pointer"><input type="file" id="jsonFile" accept=".json" style="display:none"><span style="text-decoration:underline">Load a C++ plan.json</span></label>
         </div>
-        <div class="err" id="err"></div>
+        <div class="status" id="err" style="margin-top:6px"></div>
       </div>
     </div>
 
     <div>
+      <div class="headline" id="headline"></div>
+      <div class="tiles" id="tiles"></div>
       <div class="stage" id="stage">
         <canvas id="net"></canvas>
         <div class="banner" id="banner"></div>
-        <div class="tip" id="tip"></div>
-        <div class="clock" id="clock">t = 0 <small>min</small></div>
-        <div class="legend">
-          <div><i style="background:var(--edge)"></i>idle road</div>
-          <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>use in last 60 min</div>
-          <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed / reduced</div>
-          <div>● car convoy (size ∝ cars, colour = origin) · ⛺ tents pitched at a shelter</div>
-          <div><span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:2px dashed var(--bad);vertical-align:middle;margin-right:4px"></span>zone risk ring (red HIGH, amber MEDIUM)</div>
-          <div><span style="display:inline-block;width:10px;height:10px;border:2px solid var(--bad);vertical-align:middle;margin-right:4px"></span>EMS van (filled = loaded) · ⇄ two-way minute</div>
+        <div class="maptools">
+          <button id="tLabels" title="Show road names and travel times">Labels</button>
+          <button id="tRisk" title="Rings around zones the advisor rates HIGH or MEDIUM">Risk</button>
+          <button id="tLegend">Legend</button>
         </div>
+        <div class="legend" id="legend">
+          <div><i style="background:var(--edge)"></i>road (thicker = more capacity)</div>
+          <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>busy in the last hour</div>
+          <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed or reduced road</div>
+          <div>● car convoy (colour = zone it came from)</div>
+          <div><span style="display:inline-block;width:9px;height:9px;border:2px solid var(--bad);margin-right:5px"></span>EMS van (filled = loaded)</div>
+          <div>■ shelter (fill = how full) · ● zone</div>
+        </div>
+        <div class="tip" id="tip"></div>
+        <div class="clock" id="clock"></div>
       </div>
       <div class="transport">
-        <button id="playBtn" aria-label="Play">▶ Play</button>
-        <button id="restartBtn" aria-label="Restart">⟲</button>
+        <button id="playBtn">▶ Play</button>
+        <button id="restartBtn" title="Back to the start">⟲</button>
         <input type="range" id="scrub" min="0" max="100" step="0.1" value="0" aria-label="Time">
-        <label style="font-size:.82rem">Speed <select id="speed" style="width:auto">
-          <option value="2">2 min/s</option><option value="5" selected>5 min/s</option><option value="10">10 min/s</option><option value="20">20 min/s</option></select></label>
+        <select id="speed" style="width:auto" aria-label="Speed"><option value="2">2 min/s</option><option value="5" selected>5 min/s</option><option value="15">15 min/s</option><option value="40">40 min/s</option></select>
       </div>
       <div class="ticks" id="ticks"></div>
-      <div class="stats" id="stats"></div>
       <div class="narr" id="narr"></div>
-      <div class="chartbox panel"><h4>People in shelters (green), EMS rescues as % of EMS need (red dashes), cars on roads (area)</h4><canvas id="chart"></canvas></div>
+      <div class="card chart"><div class="muted" style="margin-bottom:4px">People safe over time (green) · EMS rescues (red dashes) · cars on the road (shaded)</div><canvas id="chart"></canvas></div>
 
-      <div class="tabs" role="tablist">
-        <button class="on" data-tab="steps">Planner steps</button>
+      <div class="tabs">
+        <button class="on" data-tab="summary">Summary</button>
+        <button data-tab="steps">Why each decision</button>
         <button data-tab="prevent">Preventative</button>
-        <button data-tab="report">Report output</button>
-        <button data-tab="assign">Assignments</button>
+        <button data-tab="report">Report (.txt)</button>
       </div>
-      <div class="tabpane on" id="tab-steps">
-        <div class="row" style="margin-bottom:8px">
-          <button id="stepPlay">▶ Replay planning steps</button>
-          <span style="font-size:.85rem;color:var(--ink-3)">Each line is one CCRP decision. Click one to highlight its path.</span>
-        </div>
+      <div class="pane on" id="pane-summary"></div>
+      <div class="pane" id="pane-steps">
+        <div class="row" style="margin-bottom:8px"><button id="stepPlay">▶ Replay decisions</button><span class="muted">Each line is one planner decision. Click to highlight it on the map.</span></div>
         <div class="trace" id="trace"></div>
-        <div class="stepdetail card" id="stepDetail">Select a step to see why the planner made it.</div>
+        <div class="card" id="stepDetail" style="margin-top:8px">Select a decision to see why it was made.</div>
       </div>
-      <div class="tabpane" id="tab-prevent"><div id="advice" class="grid"></div></div>
-      <div class="tabpane report" id="tab-report"><pre id="reportText"></pre></div>
-      <div class="tabpane" id="tab-assign"><div class="tablewrap"><table id="assignTable"></table></div></div>
+      <div class="pane" id="pane-prevent"></div>
+      <div class="pane" id="pane-report"><pre id="reportText" style="max-height:460px"></pre></div>
     </div>
   </div>
 </div></section>
 
-<!-- =============================== DISASTERS =============================== -->
-<section id="disasters"><div class="wrap">
-  <h2>Disaster simulator: plan before it happens</h2>
-  <p class="sub">The live viewer handles one emergency as it unfolds. Here the same planner is run against many randomized wildfires, floods and hurricanes on the scenario loaded above, to find which zones are vulnerable <i>before</i> anything happens and what to do about it. Each run is planned exactly like a real emergency (events are only learned when they happen), graded zone by zone, and the results are aggregated into a ranked action plan. The top recommendations are tested by re-running the same disasters with EMS vans stationed in the zone. Runs use a seeded random generator, so the same seed gives the same disasters here and in <code>evac --simulate</code>.</p>
-  <div class="grid g3">
-    <div class="card"><h4>🔥 Wildfire</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Starts at a random location and spreads along the road network at a random speed until it is contained. Smoke makes roads <b>Hazardous</b> ahead of the front; the fire <b>closes</b> the roads and shelters it reaches.</p></div>
-    <div class="card"><h4>🌊 Flood</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Water rises around a random low point. Roads inside the flood radius become <b>Reduced</b>, then patchily <b>Closed</b> (more likely near the centre); shelters near the centre may close at the peak.</p></div>
-    <div class="card"><h4>🌀 Hurricane</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Rain bands <b>reduce</b> roads everywhere; landfall makes nearby roads <b>Hazardous</b>; debris <b>closes</b> random roads (more near landfall); some shelters lose power and close.</p></div>
-  </div>
-  <div class="panel sim-controls" style="margin-top:14px">
-    <label><input type="checkbox" class="simType" value="wildfire" checked>🔥 Wildfire</label>
-    <label><input type="checkbox" class="simType" value="flood" checked>🌊 Flood</label>
-    <label><input type="checkbox" class="simType" value="hurricane" checked>🌀 Hurricane</label>
-    <label>Runs per type <select id="simRuns" style="width:auto"><option>10</option><option selected>30</option><option>50</option><option>100</option></select></label>
-    <label>Seed <input type="number" id="simSeed" value="2026" min="0"></label>
-    <button class="primary" id="simRun">Run simulation</button>
-    <span id="simStatus" style="font-size:.85rem;color:var(--ink-3)">Uses the scenario and options from the viewer above.</span>
-    <div class="progress"><div id="simBar"></div></div>
+<!-- =============================== TEST CASES =============================== -->
+<section id="cases"><div class="wrap">
+  <h2>Test cases</h2>
+  <p class="sub">Each case changes one thing from a base scenario. All run automatically with your current mode settings. The three checks confirm the hard constraints: no road over capacity, no closed road used, no shelter over capacity. Click a row to open it in the playground; download it to run with <code>evac.exe</code>.</p>
+  <div class="row" style="margin-bottom:8px"><button id="runCases">Re-run all</button><span class="status" id="caseStatus"></span></div>
+  <div class="tablewrap"><table id="caseTable"></table></div>
+</div></section>
+
+<!-- =============================== PLAN AHEAD =============================== -->
+<section id="ahead"><div class="wrap">
+  <h2>Plan ahead</h2>
+  <p class="sub">Both tools use the playground's scenario and assumption sliders.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">Disaster simulator</h3>
+      <p class="muted" style="margin:0 0 8px">Runs many random wildfires 🔥, floods 🌊 and hurricanes 🌀, grades every zone, and builds a ranked action plan. Same seed gives the same disasters as <code>evac --simulate</code>.</p>
+      <div class="row">
+        <label><input type="checkbox" class="simType" value="wildfire" checked> 🔥</label>
+        <label><input type="checkbox" class="simType" value="flood" checked> 🌊</label>
+        <label><input type="checkbox" class="simType" value="hurricane" checked> 🌀</label>
+        <select id="simRuns" style="width:auto"><option value="10">10 runs</option><option value="30" selected>30 runs</option><option value="50">50 runs</option></select>
+        <label class="muted">seed <input type="number" id="simSeed" value="2026" min="0" style="width:80px;padding:4px 6px"></label>
+        <button class="primary" id="simRun">Run</button>
+      </div>
+      <div class="progress"><div id="simBar"></div></div>
+      <div class="status" id="simStatus"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Risk-aware mode</h3>
+      <p class="muted" style="margin:0 0 8px">Learns which roads close and which shelters fail, tunes three penalty weights on training disasters, and checks them on disasters it never saw. Same as <code>evac --risk-aware</code>.</p>
+      <div class="row">
+        <select id="riskLearn" style="width:auto"><option value="10">learn 10</option><option value="20" selected>learn 20</option><option value="30">learn 30</option></select>
+        <select id="riskTune" style="width:auto"><option value="5">tune 5</option><option value="10" selected>tune 10</option><option value="15">tune 15</option></select>
+        <select id="riskTest" style="width:auto"><option value="10">test 10</option><option value="20" selected>test 20</option><option value="30">test 30</option></select>
+        <button class="primary" id="riskRun">Train &amp; test</button>
+      </div>
+      <div class="progress"><div id="riskBar"></div></div>
+      <div class="status" id="riskStatus"></div>
+    </div>
   </div>
   <div id="simOut"></div>
-
-  <h3 style="margin-top:30px">Risk-aware planning: make the greedy planner learn from disasters</h3>
-  <p class="sub" style="margin-bottom:12px">The plain planner always takes the earliest arrival. Risk-aware mode learns from simulated disasters which roads close and which shelters are lost most often, and which zones are most vulnerable, then adds three penalties to the planner's choices: <b>route weight × closure probability</b> per road, <b>shelter weight × loss probability</b> per destination, and <b>EMS weight × zone vulnerability</b> as a head start for vulnerable pickups. Capacity limits are unchanged. The weights are chosen on training disasters only and judged on held-out disasters it never saw; if they don't help there, the plain planner is kept.</p>
-  <div class="panel sim-controls">
-    <label>Learn runs <select id="riskLearn" style="width:auto"><option>10</option><option selected>20</option><option>30</option></select></label>
-    <label>Tune runs <select id="riskTune" style="width:auto"><option>5</option><option selected>10</option><option>15</option></select></label>
-    <label>Test runs <select id="riskTest" style="width:auto"><option>10</option><option selected>20</option><option>30</option></select></label>
-    <button class="primary" id="riskRun">Train &amp; test</button>
-    <span id="riskStatus" style="font-size:.85rem;color:var(--ink-3)">Uses the disaster types and seed above, and the viewer's scenario.</span>
-    <div class="progress"><div id="riskBar"></div></div>
-  </div>
   <div id="riskOut"></div>
 </div></section>
 
-<!-- =============================== RESULTS =============================== -->
-<section id="results"><div class="wrap">
-  <h2>Results across modes</h2>
-  <p class="sub">Computed live in this page for every built-in scenario. The lower bound is the max-flow bound on the t=0 network, so the gap shows how close the greedy planner gets to the best any plan could do.</p>
-  <div class="tablewrap"><table id="resultsTable"></table></div>
-  <p style="font-size:.88rem;color:var(--ink-2)">With 15% of residents relying on EMS, the vans set the finish time: cars are done long before. "4 vans per shelter" shows what a bigger fleet buys, and "Everyone has a car" shows the cost of the car-access assumption. The dynamic scenario can't reach 100% because zone G has no roads in the file; the report says so instead of hiding it.</p>
-</div></section>
-
-<!-- =============================== LIMITS =============================== -->
-<section id="limits"><div class="wrap">
-  <h2>Limitations and next steps</h2>
+<!-- =============================== ASSUMPTIONS =============================== -->
+<section id="assumptions"><div class="wrap">
+  <h2>Assumptions</h2>
+  <p class="sub">Every modelling choice in one place. Values in orange can be changed with the playground sliders or the scenario keys shown.</p>
   <div class="grid g2">
-    <div class="card"><h4>Known limitations</h4><ul>
-      <li>Greedy: no optimality guarantee (compare against the bound)</li>
-      <li>Routes fragment into many small groups</li>
-      <li>No intersection capacity; queues at nodes are unlimited</li>
-      <li>No risk priority: a zone next to the fire isn't sent first</li>
-      <li>Reactive mode re-plans unaffected trips too</li>
-      <li>Hazardous roads lose capacity but not speed (unless BPR is on)</li>
-      <li>EMS runs make one pickup each; vans never combine two zones in a run</li>
-      <li>The direction rule flips per minute; real contraflow would switch less often</li>
+    <div class="card"><h4>People and vehicles</h4><ul class="alist">
+      <li>Everyone is alerted by phone at t = 0 and reports their situation in an app<span class="val">t = 0</span><span class="why">So evacuation starts immediately and the app knows who needs a ride, who has spare seats and who carries a tent.</span></li>
+      <li>Riders are matched to spare seats, so cars leave full<span class="val">6 per car · CAR_OCCUPANCY</span><span class="why">Replaces the case file's 2.5; fewer, fuller cars clear roads much faster.</span></li>
+      <li>Share of residents who get a ride<span class="val">85% · CAR_ACCESS</span><span class="why">The rest (rounded up per zone) have no ride and wait for EMS.</span></li>
+      <li>Residents already at an open shelter stay there<span class="val">shelter in place</span><span class="why">They use no road capacity.</span></li>
     </ul></div>
-    <div class="card"><h4>Improvements worth trying</h4><ul>
-      <li>Merge fragments into a few staged instructions per zone</li>
-      <li>Risk-weighted ordering (earliest arrival × danger)</li>
-      <li>Only release trips that touch the changed road or shelter</li>
-      <li>Contraflow: turn a two-way road into a one-way exit</li>
-      <li>Small time-expanded LP to verify optimality on test files</li>
-      <li>Phased departures to cut queueing at bottlenecks</li>
-      <li>Multi-stop EMS runs, or sizing the fleet from the EMS fleet bound</li>
+    <div class="card"><h4>Roads and time</h4><ul class="alist">
+      <li>Listed capacity is the road's total; one-way traffic gets 100%, two-way traffic 50% each way, decided minute by minute<span class="val">100% / 50+50%</span><span class="why">All roads treated the same; an EMS van driving in against outbound traffic turns that minute two-way.</span></li>
+      <li>Conditions scale capacity<span class="val">100 / 50 / 25 / 0%</span><span class="why">Normal, Reduced, Hazardous, Closed (from the case). Speed is unchanged unless BPR is on.</span></li>
+      <li>Hourly capacity is spread over 1-minute slots<span class="val">1-minute slots</span><span class="why">Whole vehicles only; any 60 minutes admit exactly the hourly rate.</span></li>
+      <li>Vehicles may wait at a node for road space<span class="val">queues allowed</span><span class="why">A full road means a later departure, not a dead end. Intersection space is not limited.</span></li>
+      <li>Vehicles already on a road when it closes may finish it<span class="val">finish the road</span><span class="why">Nobody "teleports"; loaded EMS vans are re-routed with passengers aboard.</span></li>
+    </ul></div>
+    <div class="card"><h4>EMS</h4><ul class="alist">
+      <li>Vans per shelter open at the start<span class="val">2 · EMS_VEHICLES_PER_SHELTER</span><span class="why">Extra vans can be based in a zone with EMS_STATIONED (e.g. D:2).</span></li>
+      <li>Seats per van and loading time<span class="val">10 seats, 5 min</span><span class="why">EMS_VEHICLE_CAPACITY, EMS_LOAD_TIME. One pickup stop per run.</span></li>
+      <li>EMS is planned before cars<span class="val">road priority</span><span class="why">The van free soonest goes to the nearest waiting group, then the earliest-reachable shelter with room.</span></li>
+    </ul></div>
+    <div class="card"><h4>Shelters and tents</h4><ul class="alist">
+      <li>Shelters can be filled to 100% of their beds<span class="val">100%</span><span class="why">No safety margin.</span></li>
+      <li>Share of cars carrying a 4-person tent<span class="val">10% · TENT_CAR_SHARE</span><span class="why">A tent is pitched where its car arrives and adds 4 places there; tent space is unlimited.</span></li>
+      <li>When people outnumber places, they are shared in proportion to need<span class="val">fair share</span><span class="why">EMS keeps road priority but not first claim on beds; places nobody can use are passed on.</span></li>
+      <li>A closing shelter keeps people inside and those on their final road<span class="val">stop admitting</span><span class="why">Models an order to stop admitting, not an eviction.</span></li>
+    </ul></div>
+    <div class="card"><h4>Events and planning</h4><ul class="alist">
+      <li>Events are learned when they happen<span class="val">reactive</span><span class="why">At event time every trip leg not yet started is cancelled and re-planned from where vehicles are. "Foresight" mode knows events in advance, for comparison.</span></li>
+      <li>Who goes next: the group that can reach a shelter earliest<span class="val">CCRP</span><span class="why">Aims at the earliest overall finish; zones may be split across routes and shelters.</span></li>
+      <li>The case's dynamic file lists roads in their after-event state<span class="val">Normal before T</span><span class="why">A road listed with the same condition its event sets is assumed Normal before the event.</span></li>
+    </ul></div>
+    <div class="card"><h4>Data and simulation</h4><ul class="alist">
+      <li>Town-generator files: Evacuation towns are zones, Safe towns are shelters<span class="val">by status</span><span class="why">Travel times in hours are converted to minutes. Missing population or capacity falls back to placeholders (flagged in the report).</span></li>
+      <li>Disasters spread along the road network from a random start<span class="val">travel-time distance</span><span class="why">Fire speeds, flood radii and debris rates are modelling choices, not calibrated data.</span></li>
+      <li>Risk-aware weights: learned on training disasters, kept only if they win on held-out ones<span class="val">3 seed sets</span><span class="why">Objective: people stranded + 0.1 × finish minutes.</span></li>
     </ul></div>
   </div>
 </div></section>
 
-<footer><div class="wrap">Built for the DEC 2026 programming case. Planner: CCRP (Lu, George &amp; Shekhar, 2005) with rolling-horizon re-planning; bound: Dinic max-flow. The JavaScript engine on this page is a port of <code>src/*.cpp</code> and is checked against the C++ executable for identical plans and reports.</div></footer>
+<!-- =============================== GAPS =============================== -->
+<section id="gaps"><div class="wrap">
+  <h2>Gaps and limitations</h2>
+  <p class="sub">What the model does not do yet, how much it matters, and what would fix it.</p>
+  <div class="grid g3">
+    <div class="card"><h4>Model</h4>
+      <div class="gap"><span class="tag high">high</span> No fairness between zones when shelters are short. Places are shared fairly between car evacuees and EMS, but among car evacuees the nearest zones fill shelters first.<span class="fix">Fix: per-zone quotas in proportion to population.</span></div>
+      <div class="gap"><span class="tag med">med</span> Greedy, not optimal. The report's lower bound shows the gap (2% on the initial scenario), but the bound is loose once shelters fail.<span class="fix">Fix: a small time-expanded LP to check optimality on test files.</span></div>
+      <div class="gap"><span class="tag med">med</span> EMS vans make one pickup per run and never combine nearby groups.<span class="fix">Fix: multi-stop runs when groups are smaller than a van.</span></div>
+      <div class="gap"><span class="tag med">med</span> Road direction can switch every minute; real contraflow switches rarely and takes time to set up.<span class="fix">Fix: fixed one-way designations per road for a time window.</span></div>
+      <div class="gap"><span class="tag low">low</span> Queues at intersections are unlimited, and re-planning reshuffles trips the event did not affect.<span class="fix">Fix: node storage limits; release only trips touching the changed road or shelter.</span></div>
+    </div>
+    <div class="card"><h4>Data</h4>
+      <div class="gap"><span class="tag high">high</span> The generated town file has about 40× more people than shelter beds (174,444 vs 4,321) and road capacities of 14–156 vehicles/hour, so almost everyone is stranded whatever the routing.<span class="fix">Fix: real shelter capacities and road classes from the data source.</span></div>
+      <div class="gap"><span class="tag med">med</span> Road access types in the generator are random, and travel times are rounded to whole minutes.<span class="fix">Fix: use OpenStreetMap road classes; finer time slots for very short roads.</span></div>
+      <div class="gap"><span class="tag med">med</span> Disaster templates are not calibrated: no fuel, wind or elevation data.<span class="fix">Fix: drive the templates from hazard maps.</span></div>
+    </div>
+    <div class="card"><h4>Validation</h4>
+      <div class="gap"><span class="tag med">med</span> Results are not compared with a real evacuation. The C++/browser parity tests prove the two implementations agree, not that the assumptions are right.<span class="fix">Fix: replay a documented event (e.g. the 2023 Tantallon fire) and compare clearance times.</span></div>
+      <div class="gap"><span class="tag low">low</span> The EMS lower bound assumes one zone per van run, and risk-aware weights vary with small training sets.<span class="fix">Fix: use 30+ runs per stage for presented numbers.</span></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- =============================== HOW IT WORKS =============================== -->
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">Five steps run once per scenario file. The planner is a greedy Capacity Constrained Route Planner (CCRP, Lu, George &amp; Shekhar 2005) with re-planning and an EMS fleet.</p>
+  <svg class="diagram" viewBox="0 0 1100 210" role="img" aria-label="Pipeline: scenario file, parser, planner, advisor and report">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <rect class="box" x="10" y="40" width="150" height="66" rx="10"/><text x="85" y="68" text-anchor="middle">scenario.txt</text><text class="muted" x="85" y="88" text-anchor="middle">case or town file</text>
+    <rect class="box" x="200" y="40" width="160" height="66" rx="10"/><text x="280" y="68" text-anchor="middle">parser</text><text class="muted" x="280" y="88" text-anchor="middle">reads both formats</text>
+    <rect class="box hot" x="400" y="22" width="250" height="102" rx="10"/><text x="525" y="48" text-anchor="middle" style="font-weight:600">planner (CCRP)</text>
+    <text class="muted" x="525" y="70" text-anchor="middle">EMS first, then cars</text><text class="muted" x="525" y="88" text-anchor="middle">reserve road space per minute</text><text class="muted" x="525" y="106" text-anchor="middle">events → cancel → re-plan</text>
+    <rect class="box" x="690" y="40" width="160" height="66" rx="10"/><text x="770" y="68" text-anchor="middle">advisor</text><text class="muted" x="770" y="88" text-anchor="middle">zone risk + actions</text>
+    <rect class="box" x="890" y="40" width="200" height="66" rx="10"/><text x="990" y="68" text-anchor="middle">report.txt</text><text class="muted" x="990" y="88" text-anchor="middle">plan, checks, assumptions</text>
+    <rect class="box" x="400" y="150" width="250" height="50" rx="10"/><text x="525" y="172" text-anchor="middle">max-flow</text><text class="muted" x="525" y="190" text-anchor="middle">bottleneck roads + lower bound</text>
+    <path class="arrow" d="M160 73 H195"/><path class="arrow" d="M360 73 H395"/><path class="arrow" d="M650 73 H685"/><path class="arrow" d="M850 73 H885"/>
+    <path class="arrow" d="M280 106 V175 H395"/><path class="arrow" d="M650 175 H990 V111"/>
+  </svg>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><h4>The planning loop</h4>
+<pre>split each zone: car group + EMS request
+EMS: van free soonest → nearest waiting group
+     → load → earliest shelter with room
+cars, repeat while anyone can reach a shelter:
+   for each waiting group: time-dependent Dijkstra
+       to the earliest open shelter with room
+   take the group that arrives first; send as many
+   cars as every road slot and the shelter allow
+   reserve those slots
+on an event at minute T: cancel unstarted legs,
+   re-queue vehicles where they are, plan again</pre>
+    </div>
+    <div class="card"><h4>Why CCRP</h4>
+      <div class="tablewrap" style="border:none"><table>
+        <tr><th>Approach</th><th>Hard caps</th><th>Timed plan</th><th>Events</th><th>Effort</th></tr>
+        <tr><td>Shortest path</td><td class="bad">no</td><td>partly</td><td>re-run</td><td class="ok">low</td></tr>
+        <tr><td>Max-flow / min-cost flow</td><td class="ok">yes</td><td class="bad">no</td><td>re-run</td><td>medium</td></tr>
+        <tr><td>Time-expanded LP</td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">yes</td><td class="bad">high (solver)</td></tr>
+        <tr><td>Traffic assignment (BPR)</td><td class="bad">soft</td><td class="bad">no</td><td>re-run</td><td>medium</td></tr>
+        <tr style="background:var(--accent-soft)"><td><b>CCRP + re-planning</b></td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">medium</td></tr>
+      </table></div>
+      <p class="muted" style="margin:8px 0 0">Max-flow is reused for the lower bound and bottleneck roads; BPR is an optional congestion delay.</p>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">DEC 2026 programming case · C++ source in <code>src/</code>, this page's engine is a line-for-line port and is checked against the C++ program for identical plans and reports.</div></footer>
 
 <script>
 /*ENGINE-START*/
@@ -2255,14 +2151,13 @@ const Engine = (() => {
   return { parseScenario, parseCondition, Planner, analyzeNetwork, solve, solveDisaster, simulate, simulateGen, trainRiskAware, trainRiskAwareGen, DISASTER_TYPES };
 })();
 /*ENGINE-END*/
-
 </script>
 <script>
 // ===========================================================================
-// Viewer
+// Page
 // ===========================================================================
-const PRESETS = {
-  "Initial scenario (Appendix A.1)": `# DEC 2026 Programming Case - Initial Scenario Input File
+const FILES = {
+  initial: { name: "initial.txt", label: "Initial scenario (A.1)", text: `# DEC 2026 Programming Case - Initial Scenario Input File
 ================================================
 NODES: 6
 LOCATIONS: A, B, C, D, E, F
@@ -2278,8 +2173,8 @@ B-C, 3, 400, 4, Normal
 C-D, 5, 600, 7, Normal
 B-E, 4, 300, 6, Normal
 D-F, 4, 350, 6, Normal
-E-F, 3, 500, 5, Normal`,
-  "Dynamic scenario (Appendix A.2)": `# DEC 2026 Programming Case - Dynamic Disruption Scenario Input File
+E-F, 3, 500, 5, Normal` },
+  dynamic: { name: "dynamic.txt", label: "Dynamic scenario (A.2)", text: `# DEC 2026 Programming Case - Dynamic Disruption Scenario Input File
 ================================================
 NODES: 6
 LOCATIONS: A, B, C, D, E, F
@@ -2299,8 +2194,26 @@ B-C, 3, 400, 4, Reduced
 C-D, 5, 600, 7, Closed
 B-E, 4, 300, 6, Normal
 D-F, 4, 350, 6, Normal
-E-F, 3, 500, 5, Normal`,
-  "Town generator sample (input.txt)": `Nearby towns and communities for input longitude -64.51882, latitude 44.37856:
+E-F, 3, 500, 5, Normal` },
+  stress: { name: "stress.txt", label: "Stress test", text: `# Stress test: closed shelter, shelter closing mid-run, added residents, road upgrade
+NODES: 5
+LOCATIONS: A, B, C, D, E
+SHELTERS: A, B, E
+SHELTER_CAPACITIES: A:300, B:2000, E:500
+CLOSED_SHELTERS: E
+POPULATIONS: C:1000, D:500
+VEHICLE_OCCUPANCY: 2
+IDEAL_EVACUATION_TIME: 90
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 10, Hazardous
+C-D, 5, 600, 7, Normal
+D-E, 2, 600, 3, Normal
+EVENTS:
+20, Shelter A closes
+40, Population at D increases by 100
+60, Road B-C changes to Normal` },
+  town: { name: "input.txt", label: "Town file (generator)", text: `Nearby towns and communities for input longitude -64.51882, latitude 44.37856:
 Source: OpenStreetMap contributors (openstreetmap.org)
 
 1. Bridgewater (town)
@@ -2735,36 +2648,78 @@ Dayspring to Hebbville
    Estimated travel time: 0.20 hours
    Vehicle access type: Trail
    Road capacity: 406 vehicles per hour
-   Bidirectional: true`,
-  "Stress test (closures, new residents)": `# Stress test: closed shelter, shelter closing mid-run, added residents, road upgrade
-NODES: 5
-LOCATIONS: A, B, C, D, E
-SHELTERS: A, B, E
-SHELTER_CAPACITIES: A:300, B:2000, E:500
-CLOSED_SHELTERS: E
-POPULATIONS: C:1000, D:500
-VEHICLE_OCCUPANCY: 2
-IDEAL_EVACUATION_TIME: 90
-ROADS:
-A-C, 4, 500, 5, Normal
-B-C, 3, 400, 10, Hazardous
-C-D, 5, 600, 7, Normal
-D-E, 2, 600, 3, Normal
-EVENTS:
-20, Shelter A closes
-40, Population at D increases by 100
-60, Road B-C changes to Normal`,
+   Bidirectional: true` },
 };
+// Test cases: a base file plus one change (extra file lines and/or slider settings).
+const CASES = [
+  { id: "initial", group: "Scenario files", name: "Initial scenario (A.1)", base: "initial", tests: "Baseline: 2,300 people, 2 shelters, no events." },
+  { id: "dynamic", group: "Scenario files", name: "Dynamic scenario (A.2)", base: "dynamic", tests: "C-D closes and B-C halves at minute 30; zone G has no road at all." },
+  { id: "stress", group: "Scenario files", name: "Stress test", base: "stress", tests: "A shelter closed from the start, another closes at 20, 100 new residents at 40, a road reopens at 60." },
+  { id: "town", group: "Scenario files", name: "Town file (generator)", base: "town", tests: "Real coordinates, 45 roads, 174k people for 4.3k beds: oversubscribed shelters." },
+  { id: "cd-closed", group: "Road failures", name: "C-D closed from the start", base: "initial", extra: "EVENTS:\n0, Road C-D changes to Closed", tests: "A key road is lost before anyone leaves." },
+  { id: "flash", group: "Road failures", name: "Flash flood mid-run", base: "initial", extra: "EVENTS:\n20, Road B-C changes to Closed\n25, Road A-C changes to Reduced (50%)\n45, Road B-C changes to Normal", tests: "Two roads fail mid-evacuation; one reopens." },
+  { id: "b-closed", group: "Shelter failures", name: "Shelter B lost", base: "initial", extra: "CLOSED_SHELTERS: B", tests: "Most beds gone: places are shared between car evacuees and EMS." },
+  { id: "no-ems", group: "Assumption checks", name: "No EMS fleet", base: "initial", settings: { emsPerShelter: 0 }, tests: "What happens to the 15% without a ride." },
+  { id: "big-fleet", group: "Assumption checks", name: "Double EMS fleet", base: "initial", settings: { emsPerShelter: 4 }, tests: "Is the finish time limited by the fleet?" },
+  { id: "all-drive", group: "Assumption checks", name: "Everyone has a ride", base: "initial", settings: { carAccess: 1 }, tests: "Cost of the 85% car-access assumption." },
+  { id: "half-full", group: "Assumption checks", name: "2.5 people per car", base: "initial", settings: { occupancy: 2.5 }, tests: "Without ride matching (the case file's occupancy)." },
+  { id: "no-tents", group: "Assumption checks", name: "No tents", base: "initial", settings: { tentCarShare: 0 }, tests: "Shelter beds only." },
+  { id: "stationed", group: "Preventative actions", name: "Vans stationed in D", base: "dynamic", extra: "EMS_STATIONED: D:2", tests: "The advisor's recommendation for the dynamic scenario, applied." },
+];
+const SETTINGS = [
+  { key: "occupancy", label: "People per car", min: 1, max: 8, step: 0.5, fmt: (v) => `${v}`, hint: "6 = rides matched so cars leave full" },
+  { key: "carAccess", label: "Residents with a ride", min: 0.5, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%`, hint: "the rest wait for EMS" },
+  { key: "tentCarShare", label: "Cars carrying a tent", min: 0, max: 0.5, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%`, hint: "each tent adds 4 shelter places" },
+  { key: "emsPerShelter", label: "EMS vans per shelter", min: 0, max: 6, step: 1, fmt: (v) => `${v}` },
+  { key: "emsCapacity", label: "Seats per van", min: 2, max: 40, step: 1, fmt: (v) => `${v}` },
+  { key: "emsLoadMin", label: "Minutes to load a van", min: 0, max: 15, step: 1, fmt: (v) => `${v} min` },
+];
+const KEY_OF = { occupancy: "CAR_OCCUPANCY", carAccess: "CAR_ACCESS", tentCarShare: "TENT_CAR_SHARE", emsPerShelter: "EMS_VEHICLES_PER_SHELTER", emsCapacity: "EMS_VEHICLE_CAPACITY", emsLoadMin: "EMS_LOAD_TIME" };
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ZONE_VARS = ["--z1", "--z2", "--z3", "--z4", "--z5", "--z6", "--z7", "--z8"];
+const ICON = { wildfire: "🔥", flood: "🌊", hurricane: "🌀" };
 
-let plan = null;      // current plan (engine or C++ JSON shape)
-let view = null;      // derived data for drawing
-let pos = [];         // node positions in [0,1]^2
-let t = 0, playing = false, lastFrame = 0;
-let selectedStep = -1, stepTimer = null;
+let current = CASES[0];      // case loaded in the playground
+let fileDefaults = {};       // assumption values read from the scenario file
+let plan = null, view = null, pos = [];
+let t = 0, playing = false, lastFrame = 0, selectedStep = -1, stepTimer = null;
+const show = { labels: false, risk: false };
+
+// ---------- scenario & settings ----------
+const caseText = (c) => FILES[c.base].text + (c.extra ? `\n${c.extra}` : "");
+const scenarioName = () => FILES[current.base].name;
+function readSettings() {
+  const o = {};
+  for (const s of SETTINGS) o[s.key] = parseFloat($(`set-${s.key}`).value);
+  return o;
+}
+function writeSettings(values) {
+  for (const s of SETTINGS) {
+    $(`set-${s.key}`).value = values[s.key];
+    $(`val-${s.key}`).textContent = s.fmt(values[s.key]);
+  }
+}
+function modeOptions(extra = {}) {
+  return { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides: readSettings(), ...extra };
+}
+function defaultsFor(text, name) {
+  const sc = Engine.parseScenario(text, name);
+  const d = {};
+  for (const s of SETTINGS) d[s.key] = sc[s.key];
+  return d;
+}
+function loadCase(c, run = true) {
+  current = c;
+  $("caseSel").value = c.id;
+  $("caseDesc").textContent = c.tests;
+  $("scenarioText").value = caseText(c);
+  fileDefaults = defaultsFor($("scenarioText").value, scenarioName());
+  writeSettings({ ...fileDefaults, ...(c.settings || {}) });
+  if (run) runPlanner();
+}
 
 // ---------- layout ----------
 function layoutNodes(p) {
@@ -2777,23 +2732,20 @@ function layoutNodes(p) {
     return xs.map((x, i) => ({ x: 0.5 + (x - (x0 + x1) / 2) / span, y: 0.5 + (ys[i] - (y0 + y1) / 2) / span }));
   }
   const P = p.nodes.map((_, i) => ({ x: Math.cos((2 * Math.PI * i) / n) * 0.5, y: Math.sin((2 * Math.PI * i) / n) * 0.5 }));
-  const edges = p.roads.map((r) => [r.a, r.b]);
   const k = Math.sqrt(1 / Math.max(n, 1)) * 0.9;
   let temp = 0.12;
   for (let it = 0; it < 700; it++) {
     const d = P.map(() => ({ x: 0, y: 0 }));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      let dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, dist = Math.hypot(dx, dy) || 0.01;
-      const f = (k * k) / dist;
+      const dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, dist = Math.hypot(dx, dy) || 0.01, f = (k * k) / dist;
       d[i].x += (dx / dist) * f; d[i].y += (dy / dist) * f; d[j].x -= (dx / dist) * f; d[j].y -= (dy / dist) * f;
     }
-    for (const [a, b] of edges) {
-      let dx = P[a].x - P[b].x, dy = P[a].y - P[b].y, dist = Math.hypot(dx, dy) || 0.01;
-      const f = (dist * dist) / k;
-      d[a].x -= (dx / dist) * f; d[a].y -= (dy / dist) * f; d[b].x += (dx / dist) * f; d[b].y += (dy / dist) * f;
+    for (const r of p.roads) {
+      const dx = P[r.a].x - P[r.b].x, dy = P[r.a].y - P[r.b].y, dist = Math.hypot(dx, dy) || 0.01, f = (dist * dist) / k;
+      d[r.a].x -= (dx / dist) * f; d[r.a].y -= (dy / dist) * f; d[r.b].x += (dx / dist) * f; d[r.b].y += (dy / dist) * f;
     }
     for (let i = 0; i < n; i++) {
-      d[i].x -= P[i].x * 0.6; d[i].y -= P[i].y * 0.6; // gravity keeps isolated nodes close
+      d[i].x -= P[i].x * 0.6; d[i].y -= P[i].y * 0.6;
       const len = Math.hypot(d[i].x, d[i].y) || 1;
       P[i].x += (d[i].x / len) * Math.min(len, temp); P[i].y += (d[i].y / len) * Math.min(len, temp);
     }
@@ -2804,7 +2756,7 @@ function layoutNodes(p) {
   return P.map((q) => ({ x: (q.x - x0) / (x1 - x0 || 1), y: (q.y - y0) / (y1 - y0 || 1) }));
 }
 
-// ---------- capacity model (mirrors planner.cpp) ----------
+// ---------- derived data (mirrors the planner's capacity model) ----------
 function factorAt(road, time) {
   const s = road.schedule;
   for (let k = s.length - 1; k >= 0; k--) if (s[k][0] <= time) return s[k][1];
@@ -2816,26 +2768,30 @@ function halfSlot(road, dir, time) {
   const h0 = fdiff((road.capacityVehHr * factorAt(road, time)) / 2, time);
   return dir === 0 ? h0 : fullSlot(road, time) - h0;
 }
-
+function totals(p) {
+  const people = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0) +
+    p.emsTrips.reduce((s, x) => s + x.people, 0) + p.emsLeft.reduce((s, r) => s + r.people, 0);
+  const safe = p.convoys.reduce((s, c) => s + c.people, 0) + p.emsTrips.reduce((s, x) => s + (x.shelter >= 0 ? x.people : 0), 0);
+  return { people, safe, notReached: people - safe };
+}
+function checksOf(report) {
+  if (!report) return null;
+  return { roads: /All road capacities respected/.test(report), closed: /Closed roads used: None/.test(report), shelters: /Shelter capacities respected: Yes/.test(report) };
+}
 function derive(p) {
   const ch = (r, from) => 2 * r + (from === p.roads[r].a ? 0 : 1);
-  const evTimes = p.events.map((e) => e.time);
-  const endT = Math.max(p.completionMin, ...evTimes, 10) + 6;
-  const T = Math.ceil(endT) + 61, M = Math.ceil(endT) + 1;
-  const nch = 2 * p.roads.length;
+  const endT = Math.max(p.completionMin, ...p.events.map((e) => e.time), 10) + 6;
+  const T = Math.ceil(endT) + 61, M = Math.ceil(endT) + 1, nch = 2 * p.roads.length;
   const used = Array.from({ length: nch }, () => new Float64Array(T));
   const addLegs = (legs, n) => { for (const [r, from, , enter] of legs) if (enter < T) used[ch(r, from)][enter] += n; };
   for (const c of p.convoys) addLegs(c.legs, c.vehicles);
   for (const tr of p.emsTrips) { addLegs(tr.inbound, 1); addLegs(tr.outbound, 1); }
-  // Prefix sums for rolling 60-minute utilization against each direction's
-  // effective limit (full slot one-way, half slot two-way).
   const uPre = used.map((u) => { const a = new Float64Array(T + 1); for (let i = 0; i < T; i++) a[i + 1] = a[i] + u[i]; return a; });
   const cPre = Array.from({ length: nch }, (_, c) => {
     const road = p.roads[c >> 1], a = new Float64Array(T + 1);
     for (let i = 0; i < T; i++) a[i + 1] = a[i] + (used[c ^ 1][i] > 0 ? halfSlot(road, c % 2, i) : fullSlot(road, i));
     return a;
   });
-  // Per-minute totals for the chart and counters.
   const sheltered = new Float64Array(M), onRoad = new Float64Array(M), emsDone = new Float64Array(M);
   const addFrom = (arr, m0, v) => { for (let m = Math.max(0, m0); m < M; m++) arr[m] += v; };
   for (const c of p.convoys) {
@@ -2846,27 +2802,20 @@ function derive(p) {
   const emsAt = new Array(p.nodes.length).fill(0);
   for (const tr of p.emsTrips) emsAt[tr.zone] += tr.people;
   for (const r of p.emsLeft) emsAt[r.node] += r.people;
-  const emsTotal = emsAt.reduce((a, b) => a + b, 0);
-  const total = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0) + emsTotal;
   const origins = [...new Set(p.convoys.map((c) => c.origin).concat(p.stranded.map((c) => c.origin)))].sort((a, b) => a - b);
   const colorOf = {};
   origins.forEach((o, i) => { colorOf[o] = css(ZONE_VARS[i % ZONE_VARS.length]); });
-  const vanTrips = p.emsVehicles.map((_, v) => p.emsTrips.filter((tr) => tr.vehicle === v).sort((a, b) => a.start - b.start));
   const riskOf = {};
   for (const a of p.advice || []) riskOf[a.node] = a.risk;
-  const maxCap = Math.max(1, ...p.roads.map((r) => r.capacityVehHr));
-  return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal, total, colorOf, vanTrips, riskOf, maxCap,
-    maxOnRoad: Math.max(1, ...onRoad) };
+  const vanTrips = p.emsVehicles.map((_, v) => p.emsTrips.filter((tr) => tr.vehicle === v).sort((a, b) => a.start - b.start));
+  return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal: emsAt.reduce((a, b) => a + b, 0),
+    total: totals(p).people, colorOf, riskOf, vanTrips, maxOnRoad: Math.max(1, ...onRoad), maxCap: Math.max(1, ...p.roads.map((r) => r.capacityVehHr)) };
 }
-
 function utilization(c, time) {
-  const tt = Math.max(0, Math.min(view.T - 1, Math.floor(time)));
-  const lo = Math.max(0, tt - 59);
+  const tt = Math.max(0, Math.min(view.T - 1, Math.floor(time))), lo = Math.max(0, tt - 59);
   const u = view.uPre[c][tt + 1] - view.uPre[c][lo], cap = view.cPre[c][tt + 1] - view.cPre[c][lo];
   return cap > 0 ? u / cap : u > 0 ? 1 : 0;
 }
-
-// Where is something that follows `legs` at `time`? (waiting at a node, or moving)
 function onLegs(legs, time) {
   for (const [r, from, to, enter, exit] of legs) {
     if (time < enter) return { kind: "wait", node: from };
@@ -2879,24 +2828,22 @@ function convoyState(c, time) {
   if (!c.legs.length) return time >= c.arrival ? { kind: "arrived" } : { kind: "wait", node: c.origin };
   return onLegs(c.legs, time) || { kind: "arrived" };
 }
-// Where is EMS van v at `time`, and is it carrying anyone?
 function vanState(v, time) {
-  const trips = view.vanTrips[v];
   let park = plan.emsVehicles[v].home;
-  for (const tr of trips) {
+  for (const tr of view.vanTrips[v]) {
     if (time < tr.start) break;
     if (tr.shelter >= 0 && time >= tr.arrival) { park = tr.shelter; continue; }
-    if (time < tr.pickupStart) return { ...(onLegs(tr.inbound, time) || { kind: "wait", node: tr.zone }), loaded: false, trip: tr };
-    if (time < tr.pickupDone) return { kind: "load", node: tr.zone, loaded: true, trip: tr };
-    return { ...(onLegs(tr.outbound, time) || { kind: "wait", node: tr.node >= 0 ? tr.node : tr.zone }), loaded: true, trip: tr };
+    if (time < tr.pickupStart) return { ...(onLegs(tr.inbound, time) || { kind: "wait", node: tr.zone }), loaded: false };
+    if (time < tr.pickupDone) return { kind: "load", node: tr.zone, loaded: true };
+    return { ...(onLegs(tr.outbound, time) || { kind: "wait", node: tr.node >= 0 ? tr.node : tr.zone }), loaded: true };
   }
   return { kind: "park", node: park, loaded: false };
 }
 
-// ---------- drawing ----------
+// ---------- map ----------
 const canvas = $("net"), ctx = canvas.getContext("2d");
 let W = 0, H = 0, DPR = 1;
-const PAD = 70;
+const PAD = 60;
 function resize() {
   DPR = window.devicePixelRatio || 1;
   const r = canvas.getBoundingClientRect();
@@ -2906,29 +2853,25 @@ function resize() {
   const cr = $("chart").getBoundingClientRect();
   $("chart").width = cr.width * DPR; $("chart").height = cr.height * DPR;
 }
-const px = (i) => ({ x: PAD + pos[i].x * (W - 2 * PAD), y: PAD * 0.8 + pos[i].y * (H - 1.8 * PAD) });
-
-function heat(u) {
-  if (u <= 0.001) return css("--edge");
-  return u < 0.6 ? css("--good") : u < 0.9 ? css("--warn") : css("--bad");
-}
+const px = (i) => ({ x: PAD + pos[i].x * (W - 2 * PAD), y: PAD * 0.75 + pos[i].y * (H - 1.75 * PAD) });
+const heat = (u) => (u <= 0.001 ? css("--edge") : u < 0.6 ? css("--good") : u < 0.9 ? css("--warn") : css("--bad"));
 function lanePoint(a, b, f, side) {
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-  return { x: a.x + dx * f + (-dy / len) * 5 * side, y: a.y + dy * f + (dx / len) * 5 * side };
+  return { x: a.x + dx * f + (-dy / len) * 4 * side, y: a.y + dy * f + (dx / len) * 4 * side };
 }
 function legPoint(r, from, f) {
   const road = plan.roads[r], side = from === road.a ? 1 : -1;
   return lanePoint(px(road.a), px(road.b), from === road.a ? f : 1 - f, side);
 }
-function drawVan(x, y, loaded) {
-  const s = 6;
-  ctx.fillStyle = loaded ? css("--bad") : css("--surface");
-  ctx.strokeStyle = css("--bad"); ctx.lineWidth = 2;
-  ctx.fillRect(x - s, y - s, 2 * s, 2 * s); ctx.strokeRect(x - s, y - s, 2 * s, 2 * s);
-  ctx.strokeStyle = loaded ? css("--surface") : css("--bad"); ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x + 3.5, y); ctx.moveTo(x, y - 3.5); ctx.lineTo(x, y + 3.5); ctx.stroke();
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-
+function drawVan(x, y, loaded) {
+  const s = 5;
+  ctx.fillStyle = loaded ? css("--bad") : css("--surface"); ctx.strokeStyle = css("--bad"); ctx.lineWidth = 1.8;
+  ctx.fillRect(x - s, y - s, 2 * s, 2 * s); ctx.strokeRect(x - s, y - s, 2 * s, 2 * s);
+}
 function selectedLegs() {
   const s = selectedStep >= 0 ? plan.trace?.[selectedStep] : null;
   if (!s) return [];
@@ -2936,137 +2879,116 @@ function selectedLegs() {
   if (s.kind === "ems") return s.inbound.concat(s.outbound);
   return [];
 }
-
 function draw() {
   if (!plan) return;
   ctx.clearRect(0, 0, W, H);
   const ink = css("--ink"), ink3 = css("--ink-3"), surface = css("--surface"), accent = css("--accent"), bad = css("--bad"), warn = css("--warn");
   const hiRoads = new Set(selectedLegs().map((l) => l[0]));
+  const tm = Math.floor(t);
 
-  // Roads: one lane per direction, coloured by use over the last hour.
   plan.roads.forEach((road, r) => {
     const a = px(road.a), b = px(road.b), f = factorAt(road, t);
     for (const side of [1, -1]) {
-      const from = side === 1 ? road.a : road.b;
-      const u = utilization(view.ch(r, from), t);
+      const from = side === 1 ? road.a : road.b, u = utilization(view.ch(r, from), t);
       const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.lineWidth = 1.5 + (road.capacityVehHr / view.maxCap) * 4;
+      ctx.lineWidth = 1.2 + (road.capacityVehHr / view.maxCap) * 3.5;
       ctx.strokeStyle = f <= 0 ? bad : heat(u);
-      ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [10, 4] : []);
-      ctx.globalAlpha = f <= 0 ? 0.7 : 1;
-      ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [9, 4] : []);
+      ctx.globalAlpha = f <= 0 ? 0.6 : u > 0.001 || f < 1 ? 1 : 0.7;
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     if (hiRoads.has(r)) {
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-      ctx.lineWidth = 14; ctx.strokeStyle = accent; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.lineWidth = 12; ctx.strokeStyle = accent; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // Dense maps: only label roads that are closed, reduced or highlighted (hover for the rest).
-    if (plan.roads.length > 15 && f >= 1 && !hiRoads.has(r)) return;
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const twoWay = view.used[2 * r][Math.floor(t)] > 0 && view.used[2 * r + 1][Math.floor(t)] > 0;
-    const label = f <= 0 ? `${road.id} CLOSED` : `${road.id}${f < 1 ? ` ${Math.round(f * 100)}%` : ` · ${road.travelMin}m`}${twoWay ? " ⇄" : ""}`;
-    const w = ctx.measureText(label).width + 8;
-    ctx.fillStyle = surface; ctx.globalAlpha = 0.85; ctx.fillRect(mx - w / 2, my - 8, w, 16); ctx.globalAlpha = 1;
-    ctx.fillStyle = f <= 0 ? bad : f < 1 ? warn : twoWay ? accent : ink3; ctx.fillText(label, mx, my);
+    if (show.labels || f < 1) {
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const label = f <= 0 ? "closed" : f < 1 ? `${Math.round(f * 100)}%` : `${road.id} · ${road.travelMin}m`;
+      ctx.font = "10.5px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const w = ctx.measureText(label).width + 8;
+      ctx.fillStyle = surface; ctx.globalAlpha = 0.9; ctx.fillRect(mx - w / 2, my - 7, w, 14); ctx.globalAlpha = 1;
+      ctx.fillStyle = f <= 0 ? bad : f < 1 ? warn : ink3; ctx.fillText(label, mx, my);
+    }
   });
 
-  // Car convoys
-  const n = plan.nodes.length;
-  const waiting = new Array(n).fill(0), arrivedAt = new Array(n).fill(0);
-  const tentsAt = new Array(n).fill(0);
+  const n = plan.nodes.length, waiting = new Array(n).fill(0), arrivedAt = new Array(n).fill(0), tentsAt = new Array(n).fill(0);
   for (const c of plan.convoys) {
     const s = convoyState(c, t);
     if (s.kind === "wait") waiting[s.node] += c.people;
     else if (s.kind === "arrived") { arrivedAt[c.shelter] += c.people; tentsAt[c.shelter] += c.tents || 0; }
     else if (s.kind === "move") {
       const q = legPoint(s.r, s.from, s.f);
-      ctx.beginPath(); ctx.arc(q.x, q.y, 2.5 + Math.sqrt(c.vehicles) * 0.9, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 2 + Math.min(6, Math.sqrt(c.vehicles) * 0.8), 0, Math.PI * 2);
       ctx.fillStyle = view.colorOf[c.origin]; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   for (const s of plan.stranded) waiting[s.node] += s.people;
-
-  // EMS: people still waiting for a pickup, and drop-offs so far.
   const emsWaiting = view.emsAt.slice();
   for (const tr of plan.emsTrips) {
     if (t >= tr.pickupDone) emsWaiting[tr.zone] -= tr.people;
     if (tr.shelter >= 0 && t >= tr.arrival) arrivedAt[tr.shelter] += tr.people;
   }
-
-  // Nodes
+  const tentCap = plan.tents ? plan.tents.capacity : 0;
   plan.nodes.forEach((node, i) => {
-    const p = px(i);
-    const closed = node.closedFrom >= 0 && t >= node.closedFrom;
+    const p = px(i), closed = node.closedFrom >= 0 && t >= node.closedFrom;
     if (node.shelter) {
-      const w = 64, h = 40;
-      ctx.fillStyle = surface; ctx.strokeStyle = closed ? bad : ink; ctx.lineWidth = 2;
-      roundRect(p.x - w / 2, p.y - h / 2, w, h, 7); ctx.fill(); ctx.stroke();
-      const tentCap = plan.tents ? plan.tents.capacity : 0, places = node.capacity + tentsAt[i] * tentCap;
+      const w = 46, h = 30, places = node.capacity + tentsAt[i] * tentCap;
       const frac = places > 0 ? Math.min(1, arrivedAt[i] / places) : 0;
-      ctx.fillStyle = closed ? ink3 : css("--good"); ctx.globalAlpha = 0.35;
+      ctx.fillStyle = surface; ctx.strokeStyle = closed ? bad : ink; ctx.lineWidth = 1.8;
+      roundRect(p.x - w / 2, p.y - h / 2, w, h, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = closed ? ink3 : css("--good"); ctx.globalAlpha = 0.3;
       ctx.fillRect(p.x - w / 2 + 2, p.y + h / 2 - 2 - (h - 4) * frac, w - 4, (h - 4) * frac); ctx.globalAlpha = 1;
-      ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(node.name, p.x, p.y - 5);
-      ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = ink3;
-      ctx.fillText(`${arrivedAt[i]}/${places}${tentsAt[i] ? ` ⛺${tentsAt[i]}` : ""}`, p.x, p.y + 10);
-      ctx.fillStyle = closed ? bad : ink3; ctx.font = closed ? "600 10px system-ui" : "10px system-ui";
-      ctx.fillText(closed ? "CLOSED" : "shelter", p.x, p.y - h / 2 - 8);
+      ctx.fillStyle = closed ? bad : ink; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(node.name.length > 9 ? node.name.slice(0, 8) + "…" : node.name, p.x, p.y);
+      if (closed) { ctx.font = "600 9.5px system-ui"; ctx.fillText("CLOSED", p.x, p.y - h / 2 - 7); }
     } else {
       const risk = view.riskOf[i];
-      if (risk === "HIGH" || risk === "MEDIUM") {
-        ctx.beginPath(); ctx.arc(p.x, p.y, 21, 0, Math.PI * 2);
-        ctx.setLineDash([4, 3]); ctx.lineWidth = 2.5; ctx.strokeStyle = risk === "HIGH" ? bad : warn; ctx.stroke(); ctx.setLineDash([]);
+      if (show.risk && (risk === "HIGH" || risk === "MEDIUM")) {
+        ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+        ctx.setLineDash([4, 3]); ctx.lineWidth = 2.2; ctx.strokeStyle = risk === "HIGH" ? bad : warn; ctx.stroke(); ctx.setLineDash([]);
       }
-      ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
-      ctx.fillStyle = surface; ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = view.colorOf[i] || ink3; ctx.stroke();
-      ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(node.name, p.x, p.y);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = surface; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = view.colorOf[i] || ink3; ctx.stroke();
+      ctx.fillStyle = ink; ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(node.name.length > 3 ? node.name.slice(0, 2) : node.name, p.x, p.y);
+      ctx.fillStyle = ink3; ctx.font = "10.5px system-ui";
+      if (node.name.length > 3) ctx.fillText(node.name, p.x, p.y + 20);
     }
-    let by = p.y + 26;
-    const badge = (label, fg, bg) => {
-      ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center";
+    const wait = waiting[i] + Math.max(0, emsWaiting[i]);
+    if (wait > 0) {
+      const label = `${Math.round(wait)} waiting`, y = p.y + (node.name.length > 3 && !node.shelter ? 30 : 24);
+      ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center";
       const w = ctx.measureText(label).width + 10;
-      ctx.fillStyle = bg; roundRect(p.x - w / 2, by, w, 17, 8); ctx.fill();
-      ctx.fillStyle = fg; ctx.fillText(label, p.x, by + 9); by += 20;
-    };
-    if (waiting[i] > 0) badge(`${Math.round(waiting[i])} waiting to drive`, accent, css("--accent-soft"));
-    if (emsWaiting[i] > 0) badge(`${emsWaiting[i]} need EMS`, "#fff", bad);
+      ctx.fillStyle = emsWaiting[i] > 0 ? css("--bad-soft") : css("--accent-soft"); roundRect(p.x - w / 2, y, w, 15, 7); ctx.fill();
+      ctx.fillStyle = emsWaiting[i] > 0 ? bad : accent; ctx.fillText(label, p.x, y + 8);
+    }
   });
-
-  // EMS vans (drawn last so they sit on top). Parked vans line up beside their shelter.
   const parked = new Array(n).fill(0);
   plan.emsVehicles.forEach((_, v) => {
     const s = vanState(v, t);
     if (s.kind === "move") { const q = legPoint(s.r, s.from, s.f); drawVan(q.x, q.y, s.loaded); return; }
-    const p = px(s.node), k = parked[s.node]++;
-    const off = plan.nodes[s.node].shelter ? 34 : 22;
-    drawVan(p.x + off + k * 14, p.y - 14, s.loaded);
+    const k = parked[s.node]++;
+    if (k >= 4) return;
+    const p = px(s.node);
+    drawVan(p.x + 30 + k * 12, p.y - 12, s.loaded);
   });
-
   updateHud(waiting, emsWaiting);
-}
-
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
 function drawChart() {
   const c = $("chart"), g = c.getContext("2d"), w = c.width / DPR, h = c.height / DPR;
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, w, h);
   if (!plan) return;
-  const L = 34, R = 8, Tp = 8, B = 20, n = view.sheltered.length;
-  const X = (m) => L + (m / (n - 1)) * (w - L - R), Y = (v) => Tp + (1 - v) * (h - Tp - B);
-  g.strokeStyle = css("--line"); g.lineWidth = 1; g.font = "10px system-ui"; g.fillStyle = css("--ink-3");
-  for (const v of [0, 0.5, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, 2, Y(v) + 3); }
-  for (let m = 0; m < n; m += n > 150 ? 30 : 15) g.fillText(`${m}`, X(m) - 6, h - 5);
+  const L = 32, R = 6, Tp = 6, B = 16, n = view.sheltered.length;
+  const X = (m) => L + (m / Math.max(1, n - 1)) * (w - L - R), Y = (v) => Tp + (1 - v) * (h - Tp - B);
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.font = "9.5px system-ui"; g.fillStyle = css("--ink-3");
+  for (const v of [0, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, 2, Y(v) + 3); }
+  const stepM = n > 300 ? 60 : n > 150 ? 30 : 15;
+  for (let m = 0; m < n; m += stepM) g.fillText(`${m}`, X(m) - 5, h - 3);
   g.beginPath(); g.moveTo(X(0), Y(0));
-  for (let m = 0; m < n; m++) g.lineTo(X(m), Y((view.onRoad[m] / view.maxOnRoad) * 0.6));
-  g.lineTo(X(n - 1), Y(0)); g.closePath(); g.fillStyle = css("--accent"); g.globalAlpha = 0.15; g.fill(); g.globalAlpha = 1;
+  for (let m = 0; m < n; m++) g.lineTo(X(m), Y((view.onRoad[m] / view.maxOnRoad) * 0.5));
+  g.lineTo(X(n - 1), Y(0)); g.closePath(); g.fillStyle = css("--accent"); g.globalAlpha = 0.13; g.fill(); g.globalAlpha = 1;
   const line = (arr, tot, color, dash) => {
     g.beginPath();
     for (let m = 0; m < n; m++) { const v = tot ? arr[m] / tot : 0; m ? g.lineTo(X(m), Y(v)) : g.moveTo(X(m), Y(v)); }
@@ -3074,198 +2996,148 @@ function drawChart() {
   };
   line(view.sheltered, view.total, css("--good"), []);
   if (view.emsTotal) line(view.emsDone, view.emsTotal, css("--bad"), [5, 3]);
-  if (plan.lowerBoundMin > 0 && plan.lowerBoundMin < n) {
-    g.setLineDash([3, 3]); g.strokeStyle = css("--ink-3"); g.beginPath(); g.moveTo(X(plan.lowerBoundMin), Tp); g.lineTo(X(plan.lowerBoundMin), h - B); g.stroke(); g.setLineDash([]);
-    g.fillStyle = css("--ink-3"); g.fillText("bound", X(plan.lowerBoundMin) + 3, Tp + 9);
-  }
-  for (const e of plan.events) if (e.time > 0) { g.strokeStyle = css("--bad"); g.beginPath(); g.moveTo(X(e.time), Tp); g.lineTo(X(e.time), h - B); g.stroke(); }
+  for (const e of plan.events) if (e.time > 0) { g.strokeStyle = css("--bad"); g.globalAlpha = 0.5; g.beginPath(); g.moveTo(X(e.time), Tp); g.lineTo(X(e.time), h - B); g.stroke(); g.globalAlpha = 1; }
   g.strokeStyle = css("--ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(Math.min(t, n - 1)), Tp); g.lineTo(X(Math.min(t, n - 1)), h - B); g.stroke();
 }
 
-// ---------- HUD / narration ----------
+// ---------- headline, tiles, narration ----------
+function renderSummaryBar() {
+  const tt = totals(plan), checks = checksOf(plan.reportText);
+  const allOk = checks && checks.roads && checks.closed && checks.shelters;
+  const head = $("headline");
+  if (tt.notReached === 0) { head.className = "headline good"; head.textContent = `✓ Everyone reaches a shelter: ${tt.people.toLocaleString()} people in ${plan.completionMin} minutes.`; }
+  else {
+    head.className = "headline bad";
+    const why = plan.shortfall ? "shelters are oversubscribed" : plan.stranded.length || plan.emsLeft.length ? "some zones cannot reach an open shelter" : "some vehicles were cut off";
+    head.textContent = `⚠ ${tt.notReached.toLocaleString()} of ${tt.people.toLocaleString()} people not reached (${why}); the rest are safe by minute ${plan.completionMin}.`;
+  }
+  // The bound assumes everyone is reached, so a gap only means something when they are.
+  const gap = plan.lowerBoundMin > 0 && tt.notReached === 0 ? Math.round((plan.completionMin / plan.lowerBoundMin - 1) * 100) : null;
+  const ck = (ok, label) => `<span class="${ok ? "ok" : "bad"}" title="${label}">${ok ? "✓" : "✗"}</span>`;
+  $("tiles").innerHTML = [
+    [`${Math.round((tt.safe / Math.max(1, tt.people)) * 100)}%`, `safe (${tt.safe.toLocaleString()} people)`],
+    [`${plan.completionMin} min`, `cars ${plan.carCompletionMin} · EMS ${plan.emsCompletionMin || "–"}`],
+    [gap === null ? "–" : `+${gap}%`, gap === null ? "vs. best possible (n/a: not everyone reached)" : `vs. best possible (${plan.lowerBoundMin.toFixed(0)} min)`],
+    [checks ? `${ck(checks.roads, "Road capacities respected")}${ck(checks.closed, "No closed road used")}${ck(checks.shelters, "Shelter capacities respected")}` : "–", allOk ? "all constraints hold" : "constraint checks"],
+  ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join("");
+}
 function updateHud(waiting, emsWaiting) {
   const m = Math.max(0, Math.min(Math.floor(t), view.sheltered.length - 1));
-  let moving = 0, vansOut = 0;
-  for (const c of plan.convoys) if (convoyState(c, t).kind === "move") moving += c.vehicles;
-  plan.emsVehicles.forEach((_, v) => { if (vanState(v, t).kind !== "park") vansOut++; });
-  const waitingPeople = waiting.reduce((a, b) => a + b, 0) + emsWaiting.reduce((a, b) => a + b, 0);
-  $("clock").innerHTML = `t = ${t.toFixed(0)} <small>min</small>`;
-  $("stats").innerHTML = [
-    [`${Math.round(view.sheltered[m])}`, `in shelters of ${view.total}`],
-    [`${moving}`, "cars on roads"],
-    [`${Math.round(view.emsDone[m])}/${view.emsTotal}`, `EMS rescued · ${vansOut}/${plan.emsVehicles.length} vans out`],
-    [`${Math.round(waitingPeople)}`, "people waiting"],
-    [`${plan.completionMin}`, `done (cars ${plan.carCompletionMin}, EMS ${plan.emsCompletionMin})`],
-    [`${plan.lowerBoundMin.toFixed(1)}`, "lower bound (min)"],
-  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
-
+  $("clock").textContent = `${t.toFixed(0)} min`;
   const parts = [];
-  for (const e of plan.events.filter((e) => e.time <= t && t - e.time < 12))
-    parts.push(`<b style="color:var(--bad)">T=${e.time}:</b> ${esc(e.text)}${plan.options.foresight ? "" : ` · every trip leg not yet started was cancelled (${e.vehiclesReplanned} cars, ${e.emsTripsReplanned ?? 0} EMS runs) and re-planned from where each vehicle was: EMS first, then cars.`}`);
-  let busiest = null;
-  plan.roads.forEach((road, r) => {
-    for (const from of [road.a, road.b]) {
-      const u = utilization(view.ch(r, from), t);
-      if (!busiest || u > busiest.u) busiest = { u, name: `${plan.nodes[from].name}→${plan.nodes[from === road.a ? road.b : road.a].name}` };
-    }
-  });
-  if (t < 0.5) parts.push("Car owners wait at their origin; EMS vans (squares) set off from the shelters to the people without cars. Press play.");
-  else if (view.sheltered[m] >= view.total - 0.5) parts.push("Everyone who can be reached is in a shelter.");
-  else {
-    if (busiest && busiest.u > 0.85) parts.push(`Road ${busiest.name} is near its limit (${Math.round(busiest.u * 100)}% over the last hour). Vehicles behind it wait for a free slot instead of overloading it.`);
-    if (view.sheltered[m] - view.emsDone[m] >= view.total - view.emsTotal - 0.5 && view.emsDone[m] < view.emsTotal)
-      parts.push("All car evacuees are safe; the remaining time is EMS vans shuttling the people without cars. The fleet size, not the roads, now sets the finish time.");
+  for (const e of plan.events.filter((e) => e.time > 0 && e.time <= t && t - e.time < 10)) parts.push(`<b style="color:var(--bad)">Minute ${e.time}:</b> ${esc(e.text)} — plan updated.`);
+  if (!parts.length) {
+    const safe = Math.round(view.sheltered[m]);
+    parts.push(t < 0.5 ? "Press play. Dots are car convoys, squares are EMS vans." : `${safe.toLocaleString()} of ${view.total.toLocaleString()} people safe so far.`);
   }
-  const strandedPeople = plan.stranded.reduce((s, c) => s + c.people, 0) + plan.emsLeft.reduce((s, r) => s + r.people, 0) +
-    plan.emsTrips.reduce((s, x) => s + (x.shelter < 0 ? x.people : 0), 0);
-  if (plan.shortfall && t >= plan.completionMin)
-    parts.push(`<span style="color:var(--bad)">Shelters are oversubscribed: ${plan.shortfall.demand} people needed a place but only ${plan.shortfall.beds} beds were free. Places were shared in proportion to need between car evacuees and EMS pickups.</span>`);
-  if (strandedPeople && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${strandedPeople} people could not be reached: see the report for why.</span>`);
-  $("narr").innerHTML = parts.join("<br>");
-
-  const flash = plan.events.find((e) => e.time > 0 && t >= e.time && t - e.time < 6);
-  $("banner").textContent = flash ? `T=${flash.time}: ${flash.text}` : "";
+  $("narr").innerHTML = parts.join(" ");
+  const flash = plan.events.find((e) => e.time > 0 && t >= e.time && t - e.time < 5);
+  $("banner").textContent = flash ? `Minute ${flash.time}: ${flash.text}` : "";
   $("banner").classList.toggle("show", !!flash);
   $("scrub").value = t;
   drawChart();
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// ---------- tabs ----------
+const nodeName = (i) => esc(plan.nodes[i].name);
 const vanName = (v) => `${plan.nodes[plan.emsVehicles[v].home].name}-${plan.emsVehicles[v].number}`;
 const routeStr = (start, legs) => [plan.nodes[start].name, ...legs.map((l) => plan.nodes[l[2]].name)].join("→");
-
-// ---------- tabs: steps, report, assignments ----------
 function fillPanels() {
+  // Summary: one row per zone, one per shelter.
+  const zones = new Map();
+  const z = (i) => { if (!zones.has(i)) zones.set(i, { car: 0, ems: 0, inPlace: 0, left: 0, last: -1, to: new Set() }); return zones.get(i); };
+  for (const c of plan.convoys) { const r = z(c.origin); if (c.legs.length) r.car += c.people; else r.inPlace += c.people; r.last = Math.max(r.last, c.arrival); r.to.add(c.shelter); }
+  for (const tr of plan.emsTrips) { const r = z(tr.zone); if (tr.shelter >= 0) { r.ems += tr.people; r.last = Math.max(r.last, tr.arrival); r.to.add(tr.shelter); } else r.left += tr.people; }
+  for (const s of plan.stranded) z(s.origin).left += s.people;
+  for (const q of plan.emsLeft) z(q.node).left += q.people;
+  const zrows = [...zones.entries()].sort((a, b) => a[0] - b[0]).map(([i, r]) => `<tr><td><span style="color:${view.colorOf[i] || "var(--ink-3)"}">●</span> ${nodeName(i)}</td>
+    <td class="num">${(r.car + r.inPlace).toLocaleString()}</td><td class="num">${r.ems.toLocaleString()}</td><td class="num ${r.left ? "bad" : ""}">${r.left.toLocaleString()}</td>
+    <td>${[...r.to].map(nodeName).join(", ") || "–"}</td><td class="num">${r.last >= 0 ? r.last : "–"}</td></tr>`).join("");
+  const tentCap = plan.tents ? plan.tents.capacity : 0;
+  const srows = plan.nodes.map((nd, i) => nd.shelter ? `<tr><td>■ ${nodeName(i)}${nd.closedFrom >= 0 ? ` <span class="bad">(closes min ${nd.closedFrom})</span>` : ""}</td>
+    <td class="num">${nd.capacity.toLocaleString()}</td><td class="num">${(nd.tents || 0) * tentCap}</td><td class="num">${(plan.shelterUsed[i] || 0).toLocaleString()}</td>
+    <td class="num">${nd.capacity + (nd.tents || 0) * tentCap > 0 ? Math.round(((plan.shelterUsed[i] || 0) / (nd.capacity + (nd.tents || 0) * tentCap)) * 100) + "%" : "–"}</td></tr>` : "").join("");
+  $("pane-summary").innerHTML = `<div class="grid g2">
+    <div class="tablewrap"><table><tr><th>Zone</th><th class="num">By car</th><th class="num">By EMS</th><th class="num">Not reached</th><th>Sheltered at</th><th class="num">Last safe</th></tr>${zrows}</table></div>
+    <div class="tablewrap"><table><tr><th>Shelter</th><th class="num">Beds</th><th class="num">Tent places</th><th class="num">Used</th><th class="num">Full</th></tr>${srows}</table></div></div>
+    ${plan.events.length ? `<p class="muted" style="margin:8px 0 0"><b>Events:</b> ${plan.events.map((e) => `minute ${e.time}: ${esc(e.text)}`).join(" · ")}</p>` : ""}`;
+
+  // Decisions
   const tr = $("trace");
-  if (!plan.trace) {
-    tr.innerHTML = `<div><span class="k">—</span><span>Plans loaded from the C++ program don't carry the step trace. Run the same scenario here to see each step.</span></div>`;
-    $("stepPlay").disabled = true;
-  } else {
+  if (!plan.trace) { tr.innerHTML = `<div><span class="k">–</span><span>Plans loaded from the C++ program don't include decisions; run the scenario here to see them.</span></div>`; $("stepPlay").disabled = true; }
+  else {
     $("stepPlay").disabled = false;
     let k = 0;
     tr.innerHTML = plan.trace.map((s, i) => {
-      if (s.kind === "event") return `<div class="ev" data-i="${i}"><span class="k">T=${s.time}</span><span>⚠ ${esc(s.text)} — unstarted legs of ${s.released} cars and ${s.emsReleased} EMS runs released</span></div>`;
+      if (s.kind === "event") return `<div class="ev" data-i="${i}"><span class="k">T=${s.time}</span><span>⚠ ${esc(s.text)}: unstarted trips of ${s.released} cars and ${s.emsReleased} vans re-planned</span></div>`;
       k++;
-      if (s.kind === "ems")
-        return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> van ${esc(vanName(s.vehicle))}: ${esc(routeStr(s.from, s.inbound))}, load ${s.people} at ${esc(plan.nodes[s.zone].name)}, → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
-      if (s.kind === "emsReroute")
-        return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> van ${esc(vanName(s.vehicle))} re-routed with ${s.people} aboard → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
-      const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join("→");
-      return `<div data-i="${i}"><span class="k">#${k}</span><span>${s.vehicles} cars from ${esc(plan.nodes[s.origin].name)}: ${s.legs.length ? esc(route) : "shelter in place"} → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
+      if (s.kind === "ems") return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> ${esc(vanName(s.vehicle))}: picks up ${s.people} at ${nodeName(s.zone)} → ${nodeName(s.shelter)} (min ${s.arrival})</span></div>`;
+      if (s.kind === "emsReroute") return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> ${esc(vanName(s.vehicle))} re-routed with ${s.people} aboard → ${nodeName(s.shelter)}</span></div>`;
+      return `<div data-i="${i}"><span class="k">#${k}</span><span>${s.vehicles} cars from ${nodeName(s.origin)} → ${nodeName(s.shelter)} via ${esc(routeStr(s.node, s.legs))} (min ${s.arrival})</span></div>`;
     }).join("");
   }
-  $("stepDetail").textContent = "Select a step to see why the planner made it.";
+  $("stepDetail").textContent = "Select a decision to see why it was made.";
   $("reportText").textContent = plan.reportText || "This plan came from the C++ program; its report is the .txt file written next to plan.json.";
+
+  // Preventative
   const adv = plan.advice || [];
-  $("advice").innerHTML = adv.length ? adv.map((a) => {
-    const done = [a.carsDoneMin >= 0 ? `last car safe min ${a.carsDoneMin}` : "", a.emsDoneMin >= 0 ? `last EMS drop-off min ${a.emsDoneMin}` : ""].filter(Boolean).join(" · ") || "nobody reached safety";
-    return `<div class="card advice-card"><h4>Zone ${esc(plan.nodes[a.node].name)}<span class="risk ${a.risk}">${a.risk}</span></h4>
-      <div class="metrics">${a.people} people · ${a.cars} cars · ${a.emsPeople} need EMS · ${a.exits} exit route(s)${a.exitsAfter !== a.exits ? ` → ${a.exitsAfter} after events` : ""} · ${done}</div>
-      ${a.reasons.length ? `<div class="metrics"><b>Why:</b> ${a.reasons.map(esc).join("; ")}</div>` : ""}
-      <ul>${a.actions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
-  }).join("") : `<div class="card">Preventative analysis is produced by the in-browser planner and the C++ report. Run this scenario here to see it.</div>`;
-
-  // Car groups, grouped like the report, then EMS runs per van.
-  const groups = new Map();
-  for (const c of plan.convoys) {
-    const route = [plan.nodes[c.origin].name, ...c.legs.map((l) => plan.nodes[l[2]].name)].join("-");
-    const key = `${c.origin}|${c.shelter}|${route}`;
-    const g = groups.get(key) || { origin: c.origin, shelter: c.shelter, route: c.legs.length ? route : "shelter in place", veh: 0, ppl: 0, tents: 0, d0: 1e9, a1: 0 };
-    g.veh += c.legs.length ? c.vehicles : 0; g.ppl += c.people; g.tents += c.tents || 0;
-    g.d0 = Math.min(g.d0, c.legs.length ? c.legs[0][3] : c.arrival); g.a1 = Math.max(g.a1, c.arrival);
-    groups.set(key, g);
-  }
-  const rows = [...groups.values()].sort((a, b) => a.origin - b.origin || b.ppl - a.ppl);
-  let html = `<thead><tr><th>From</th><th>To shelter</th><th>Route</th><th class="num">Cars</th><th class="num">People</th><th class="num">First departs</th><th class="num">Last arrives</th></tr></thead><tbody>` +
-    rows.map((g) => `<tr><td><span style="color:${view.colorOf[g.origin]}">●</span> ${esc(plan.nodes[g.origin].name)}</td><td>${esc(plan.nodes[g.shelter].name)}</td><td>${esc(g.route)}</td><td class="num">${g.veh}${g.tents ? ` (⛺${g.tents})` : ""}</td><td class="num">${g.ppl}</td><td class="num">${g.d0}</td><td class="num">${g.a1}</td></tr>`).join("") +
-    plan.stranded.map((s) => `<tr><td>${esc(plan.nodes[s.node].name)}</td><td colspan="3" style="color:var(--bad)">not reachable by car</td><td class="num">${s.people}</td><td></td><td></td></tr>`).join("");
-  html += `<tr><th colspan="7">EMS runs (people without a car)</th></tr>`;
-  plan.emsTrips.forEach((tr) => {
-    html += `<tr><td><span style="color:var(--bad)">■</span> Van ${esc(vanName(tr.vehicle))}</td><td>${tr.shelter >= 0 ? esc(plan.nodes[tr.shelter].name) : "<span style='color:var(--bad)'>stranded</span>"}</td><td>${esc(routeStr(tr.inbound.length ? tr.inbound[0][1] : tr.zone, tr.inbound))} (empty) · load at ${esc(plan.nodes[tr.zone].name)} · ${esc(routeStr(tr.zone, tr.outbound))}</td><td class="num">1</td><td class="num">${tr.people}</td><td class="num">${tr.start}</td><td class="num">${tr.shelter >= 0 ? tr.arrival : "—"}</td></tr>`;
-  });
-  html += plan.emsLeft.map((r) => `<tr><td>${esc(plan.nodes[r.node].name)}</td><td colspan="3" style="color:var(--bad)">no EMS pickup possible</td><td class="num">${r.people}</td><td></td><td></td></tr>`).join("");
-  $("assignTable").innerHTML = html + "</tbody>";
+  $("pane-prevent").innerHTML = adv.length ? `<div class="grid g2">${adv.map((a) => `<div class="card"><h4>${nodeName(a.node)} <span class="tag ${a.risk}">${a.risk}</span></h4>
+    <div class="muted">${a.people.toLocaleString()} people · ${a.exits} exit route(s)${a.exitsAfter !== a.exits ? ` → ${a.exitsAfter} after events` : ""}</div>
+    ${a.reasons.length ? `<div class="muted" style="margin-top:4px">${a.reasons.map(esc).join("; ")}</div>` : ""}
+    <ul style="margin:6px 0 0;padding-left:18px;font-size:.88rem">${a.actions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>`
+    : `<p class="muted">Run the scenario in this page to see the preventative analysis.</p>`;
 }
-
 function selectStep(i, jump = true) {
   selectedStep = i;
   document.querySelectorAll("#trace div").forEach((d) => d.classList.toggle("sel", +d.dataset.i === i));
-  const el = document.querySelector(`#trace div[data-i="${i}"]`);
-  if (el) el.scrollIntoView({ block: "nearest" });
+  document.querySelector(`#trace div[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
   const s = plan.trace[i];
-  const N = (k) => esc(plan.nodes[k].name);
-  if (s.kind === "event") {
-    $("stepDetail").innerHTML = `<b>Event at minute ${s.time}.</b> ${esc(s.text)}.<br>Every reserved road slot from minute ${s.time} on is freed. ${s.released} cars and ${s.emsReleased} EMS runs go back in the queue at the node they'll be at when the event happens (loaded vans keep their passengers). The planner then runs again with the new conditions: EMS first, then cars.`;
-    if (jump) { t = s.time; draw(); }
-    return;
-  }
-  if (s.kind === "ems") {
-    $("stepDetail").innerHTML = `<b>EMS dispatch.</b> Van ${esc(vanName(s.vehicle))} was the first van free (at ${N(s.from)}, minute ${s.start}). The waiting group it could reach soonest was at <b>${N(s.zone)}</b> (${s.waiting} people waiting), reached at minute ${s.pickupStart} via ${esc(routeStr(s.from, s.inbound))}.<br>It loads <b>${s.people}</b> people (the smallest of its ${plan.ems?.capacity ?? "10"} seats, the people waiting, and the room at the shelter) until minute ${s.pickupDone}, then drives ${esc(routeStr(s.zone, s.outbound))} to the earliest-reachable shelter with room, <b>${N(s.shelter)}</b>, arriving at minute ${s.arrival}.<br>EMS is planned before cars, so these road slots are reserved first; a van driving against the outbound flow makes that minute two-way (50% each way).`;
-    if (jump) { t = s.start; draw(); }
-    return;
-  }
-  if (s.kind === "emsReroute") {
-    $("stepDetail").innerHTML = `<b>Loaded van re-routed.</b> An event cancelled the rest of van ${esc(vanName(s.vehicle))}'s trip while it had ${s.people} people aboard. From ${N(s.node)} it now takes the earliest route to a shelter with room for all of them: <b>${N(s.shelter)}</b> at minute ${s.arrival}.`;
-    if (jump) { t = s.legs.length ? s.legs[0][3] : s.arrival; draw(); }
-    return;
-  }
-  const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join(" → ");
-  const legs = s.legs.map((l) => `${plan.nodes[l[1]].name}→${plan.nodes[l[2]].name} enter min ${l[3]}, exit ${l[4]}`).join("; ");
-  $("stepDetail").innerHTML = s.legs.length
-    ? `<b>${s.waitingGroups} car group(s) were waiting</b>; ${s.candidates} could still reach a shelter. The group from <b>${N(s.origin)}</b> (now at ${N(s.node)}, ready at minute ${s.ready}) had the <b>earliest possible arrival</b>: Shelter ${N(s.shelter)} at minute ${s.arrival} via ${esc(route)}.<br>Legs: ${esc(legs)}.<br>It sends <b>${s.vehicles} cars (${s.people} people)</b>; the amount was limited by ${esc(s.limit)}. Those slots are now reserved, so the next search sees less room on this path.`
-    : `<b>${N(s.origin)} is itself a shelter</b>, so ${s.people} residents shelter in place at minute ${s.arrival} without using any road (limited by ${esc(s.limit)}).`;
-  if (jump) { t = s.legs.length ? s.legs[0][3] : s.arrival; draw(); }
+  let html;
+  if (s.kind === "event") html = `<b>Event at minute ${s.time}:</b> ${esc(s.text)}. Every trip leg that had not started is cancelled; those vehicles wait where they are and the planner runs again (EMS first, then cars).`;
+  else if (s.kind === "ems") html = `<b>EMS dispatch.</b> ${esc(vanName(s.vehicle))} was the first van free (at ${nodeName(s.from)}, minute ${s.start}). The nearest waiting group was at <b>${nodeName(s.zone)}</b> (${s.waiting} waiting). It loads ${s.people} by minute ${s.pickupDone} and drives to the earliest shelter with room, <b>${nodeName(s.shelter)}</b>, arriving at minute ${s.arrival}.`;
+  else if (s.kind === "emsReroute") html = `<b>Loaded van re-routed.</b> An event cut ${esc(vanName(s.vehicle))}'s route with ${s.people} aboard; it now goes to <b>${nodeName(s.shelter)}</b>, arriving at minute ${s.arrival}.`;
+  else html = s.legs.length
+    ? `<b>${s.waitingGroups} car group(s) were waiting.</b> The group from <b>${nodeName(s.origin)}</b> could reach a shelter soonest: <b>${nodeName(s.shelter)}</b> at minute ${s.arrival} via ${esc(routeStr(s.node, s.legs))}. It sends ${s.vehicles} cars (${s.people} people), limited by ${esc(s.limit)}. Those road slots are now reserved.`
+    : `<b>${nodeName(s.origin)} is itself a shelter:</b> ${s.people} residents stay there.`;
+  $("stepDetail").innerHTML = html;
+  if (jump) { t = s.kind === "event" ? s.time : s.kind === "ems" ? s.start : s.legs?.length ? s.legs[0][3] : s.arrival ?? 0; draw(); }
 }
 
-// ---------- running ----------
+// ---------- running the playground ----------
 function setPlan(p) {
-  plan = p;
-  view = derive(p);
-  pos = layoutNodes(p);
-  t = 0; selectedStep = -1; playing = false;
-  $("playBtn").textContent = "▶ Play";
+  plan = p; view = derive(p); pos = layoutNodes(p);
+  t = 0; selectedStep = -1; playing = false; $("playBtn").textContent = "▶ Play";
   $("scrub").max = view.endT;
-  $("ticks").innerHTML = p.events.filter((e) => e.time > 0).map((e) =>
-    `<span style="left:${(e.time / view.endT) * 100}%" title="${esc(e.text)}" data-t="${e.time}">▲ T=${e.time}</span>`).join("");
-  fillPanels();
-  resize(); draw();
+  $("ticks").innerHTML = p.events.filter((e) => e.time > 0).map((e) => `<span style="left:${(e.time / view.endT) * 100}%" title="${esc(e.text)}" data-t="${e.time}">▲</span>`).join("");
+  renderSummaryBar(); fillPanels(); resize(); draw();
 }
-
+let riskCache = null, riskBusy = false;
+const riskKey = () => JSON.stringify([$("scenarioText").value, readSettings(), $("optForesight").checked, $("optBpr").checked, simTypes(), +$("simSeed").value, +$("riskLearn").value, +$("riskTune").value, +$("riskTest").value]);
+const modelActive = (m) => !!m && (m.routeWeight > 0 || m.shelterWeight > 0 || m.emsWeight > 0);
 function runPlanner() {
-  $("err").textContent = "";
-  $("err").style.color = "";
+  $("err").textContent = ""; $("err").style.color = "";
   let risk = null;
   if ($("optRisk").checked) {
     if (!riskCache || riskCache.key !== riskKey()) {
       if (riskBusy) return;
       riskBusy = true;
-      $("err").style.color = "var(--ink-2)";
-      trainRisk((f) => { $("err").textContent = `Training risk-aware weights on simulated disasters… ${Math.round(f * 100)}%`; })
+      trainRisk((f) => { $("err").textContent = `Training risk-aware weights… ${Math.round(f * 100)}%`; })
         .then((r) => { riskBusy = false; renderRisk(r); runPlanner(); })
-        .catch((e) => { riskBusy = false; $("err").style.color = ""; $("err").textContent = "Risk-aware training failed: " + e.message; });
+        .catch((e) => { riskBusy = false; $("err").textContent = "Risk-aware training failed: " + e.message; });
       return;
     }
     const m = riskCache.result.model;
     risk = modelActive(m) ? m : null;
-    $("err").style.color = "var(--ink-2)";
-    $("err").textContent = risk ? `Risk-aware: weights route ${m.routeWeight}, shelter ${m.shelterWeight}, EMS ${m.emsWeight} (learned from ${m.learnedRuns} disasters).`
-      : "Risk-aware: no weights helped on held-out disasters, so the plain planner is used.";
+    $("err").textContent = risk ? `Risk-aware weights: route ${m.routeWeight}, shelter ${m.shelterWeight}, EMS ${m.emsWeight}.` : "Risk-aware: no weights helped on held-out disasters; plain planner used.";
   }
-  try {
-    const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
-      "Stress test (closures, new residents)": "stress.txt", "Town generator sample (input.txt)": "input.txt" };
-    const p = Engine.solve($("scenarioText").value, names[$("preset").value] || "custom.txt",
-      { foresight: $("optForesight").checked, bpr: $("optBpr").checked, risk });
-    setPlan(p);
-  } catch (e) {
-    $("err").textContent = "Could not plan: " + e.message;
-  }
+  try { setPlan(Engine.solve($("scenarioText").value, scenarioName(), modeOptions({ risk }))); }
+  catch (e) { $("err").style.color = "var(--bad)"; $("err").textContent = "Could not plan: " + e.message; }
 }
-
+let runTimer = null;
+const runSoon = (cases = false) => { clearTimeout(runTimer); runTimer = setTimeout(() => { runPlanner(); if (cases) runCases(); }, 180); };
 function frame(now) {
   if (playing) {
-    const dt = Math.min(0.1, (now - lastFrame) / 1000);
-    t = Math.min(view.endT, t + dt * parseFloat($("speed").value));
+    t = Math.min(view.endT, t + Math.min(0.1, (now - lastFrame) / 1000) * parseFloat($("speed").value));
     if (t >= view.endT) { playing = false; $("playBtn").textContent = "▶ Play"; }
     draw();
   }
@@ -3273,256 +3145,253 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// ---------- results table ----------
-function buildResults() {
-  const modes = [
-    ["Reactive (default)", {}],
-    ["Foresight", { foresight: true }],
-    ["Reactive + BPR", { bpr: true }],
-    ["4 vans per shelter", { overrides: { emsPerShelter: 4 } }],
-    ["Everyone has a car", { overrides: { carAccess: 1 } }],
-  ];
-  let html = `<thead><tr><th>Scenario</th><th>Mode</th><th class="num">Done (min)</th><th class="num">Cars done</th><th class="num">EMS done</th><th class="num">Lower bound</th><th class="num">Gap</th><th class="num">Evacuated</th></tr></thead><tbody>`;
-  for (const [name, text] of Object.entries(PRESETS)) for (const [mode, opt] of modes) {
-    const p = Engine.solve(text, name, opt);
-    const ev = p.convoys.reduce((s, c) => s + c.people, 0) + p.emsTrips.reduce((s, x) => s + (x.shelter >= 0 ? x.people : 0), 0);
-    const tot = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0) +
-      p.emsTrips.reduce((s, x) => s + x.people, 0) + p.emsLeft.reduce((s, r) => s + r.people, 0);
-    const gap = p.lowerBoundMin > 0 ? `+${Math.round((p.completionMin / p.lowerBoundMin - 1) * 100)}%` : "—";
-    html += `<tr><td>${esc(name)}</td><td>${mode}</td><td class="num"><b>${p.completionMin}</b></td><td class="num">${p.carCompletionMin}</td><td class="num">${p.emsCompletionMin || "—"}</td><td class="num">${p.lowerBoundMin.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${ev} / ${tot}</td></tr>`;
-  }
-  $("resultsTable").innerHTML = html + "</tbody>";
-}
-
-// ---------- disaster simulator ----------
-const ICON = { wildfire: "🔥", flood: "🌊", hurricane: "🌀" };
-function currentName() {
-  const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
-    "Stress test (closures, new residents)": "stress.txt", "Town generator sample (input.txt)": "input.txt" };
-  return names[$("preset").value] || "custom.txt";
-}
-let simBusy = false, lastSim = null;
-async function runSimulation() {
-  if (simBusy) return;
-  const types = [...document.querySelectorAll(".simType:checked")].map((c) => c.value);
-  if (!types.length) { $("simStatus").textContent = "Pick at least one disaster type."; return; }
-  const runs = +$("simRuns").value, seed = Math.max(0, Math.floor(+$("simSeed").value || 0));
-  const opts = { foresight: $("optForesight").checked, bpr: $("optBpr").checked };
-  simBusy = true; $("simRun").disabled = true;
-  const t0 = performance.now();
-  try {
-    const g = Engine.simulateGen($("scenarioText").value, currentName(), opts, { runs, seed, types });
-    let r;
-    for (;;) {
-      const slice = performance.now();
-      do { r = g.next(); } while (!r.done && performance.now() - slice < 40);
-      const frac = r.done ? 1 : r.value;
-      $("simBar").style.width = `${Math.round(frac * 100)}%`;
-      $("simStatus").textContent = r.done ? "" : `Simulating… ${Math.round(frac * 100)}%`;
-      if (r.done) break;
-      await new Promise((res) => setTimeout(res, 0));
-    }
-    lastSim = { ...r.value, text: $("scenarioText").value, name: currentName(), opts };
-    $("simStatus").textContent = `${runs * types.length} disasters planned in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
-    renderSimulation(lastSim);
-  } catch (e) {
-    $("simStatus").textContent = "Simulation failed: " + e.message;
-  }
-  simBusy = false; $("simRun").disabled = false;
-}
-
-function heatCell(share, label) {
-  const pct = Math.round(share * 100);
-  return `<td class="cell" style="background:color-mix(in srgb, var(--bad) ${Math.round(share * 55)}%, transparent)">${label ?? pct + "%"}</td>`;
-}
-function renderSimulation(sim) {
-  const d = sim.data;
-  const cards = d.summary.map((s, i) => {
-    const w = d.worst.find((x) => x.type === s.type);
-    return `<div class="card type-card"><h4>${ICON[s.type]} ${s.type[0].toUpperCase() + s.type.slice(1)}</h4>
-      <div class="big">${Math.round(s.strandedShare * 100)}%</div><div class="muted">of runs strand someone (mean ${s.strandedMean.toFixed(1)} people)</div>
-      <div class="muted" style="margin-top:6px">Finish: mean ${s.finishMean.toFixed(1)} min, 90% by min ${s.finishP90}<br>${s.roadsClosed.toFixed(1)} roads closed, ${s.sheltersLost.toFixed(1)} shelters lost per run</div>
-      ${w ? `<button style="margin-top:10px" data-replay="${s.type}|${w.seed}|${w.run}">▶ Replay worst run (#${w.run})</button>` : ""}</div>`;
-  }).join("");
-  const head = `<tr><th rowspan="2">Zone</th><th rowspan="2" class="num">Score</th>${d.types.map((t) => `<th colspan="3" style="text-align:center">${ICON[t]} ${t}</th>`).join("")}</tr>
-    <tr>${d.types.map(() => `<th class="sub">stranded</th><th class="sub">≤1 exit</th><th class="sub">90% done</th>`).join("")}</tr>`;
-  const rows = d.zones.map((z) => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.score.toFixed(2)}</td>${z.perType.map((p) => p
-    ? heatCell(p.stranded) + heatCell(p.few) + `<td class="cell">${p.finish >= 0 ? p.finish : "—"}</td>` : `<td class="cell" colspan="3">—</td>`).join("")}</tr>`).join("");
-  const plan = d.actions.map((a) => `<li><b>Zone ${esc(a.name)}</b> <span class="risk ${a.score >= 0.5 ? "HIGH" : a.score >= 0.2 ? "MEDIUM" : "LOW"}">score ${a.score.toFixed(2)}</span> <span style="color:var(--ink-3);font-size:.85rem">worst under ${ICON[a.worstType]} ${a.worstType}</span>
-    <ul>${a.lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></li>`).join("");
-  $("simOut").innerHTML = `
-    <h3>Results by disaster type</h3><div class="grid g3">${cards}</div>
-    <h3>Zone vulnerability</h3>
-    <p style="font-size:.88rem;color:var(--ink-2);margin:0 0 8px">Share of runs in which the zone had people stranded, or was cut down to one exit route or none, and the minute by which 90% of runs had its last resident safe. Score = 0.5 × stranded + 0.3 × few exits + 0.2 × rated HIGH, under the zone's worst disaster type.</p>
-    <div class="tablewrap"><table class="vuln">${head}${rows}</table></div>
-    <h3>Pre-disaster action plan</h3>
-    <div class="card"><ol class="plan-list">${plan || "<li>No zones to assess.</li>"}</ol></div>
-    <div class="grid g2" style="margin-top:14px">
-      <div class="card"><h4>Shelters at risk</h4><ul>${d.shelters.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>No shelter was lost in any run.</li>"}</ul></div>
-      <div class="card"><h4>Roads most often closed</h4><ul>${d.roads.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>No road was closed in any run.</li>"}</ul>${d.roads.length ? `<p style="font-size:.85rem;color:var(--ink-2);margin:6px 0 0">Harden, raise or clear these first.</p>` : ""}</div>
-    </div>
-    <details style="margin-top:14px"><summary>Full simulation report (same text as <code>evac --simulate</code>)</summary><pre style="margin-top:8px;max-height:420px">${esc(sim.reportText)}</pre></details>`;
-  $("simOut").querySelectorAll("[data-replay]").forEach((b) => (b.onclick = () => {
-    const [type, seed, run] = b.dataset.replay.split("|");
+// ---------- test cases ----------
+let caseRun = 0;
+async function runCases() {
+  const token = ++caseRun, results = [];
+  $("caseStatus").textContent = "Running…";
+  renderCases(results);
+  for (const c of CASES) {
+    await new Promise((r) => setTimeout(r, 0));
+    if (token !== caseRun) return;
+    const text = caseText(c), name = FILES[c.base].name;
     try {
-      const p = Engine.solveDisaster(sim.text, sim.name, sim.opts, type, +seed, d.horizonMin);
-      setPlan(p);
-      const w = d.worst.find((x) => x.type === type);
-      $("err").style.color = "var(--ink-2)";
-      $("err").textContent = `Showing simulated ${type} run #${run} (seed ${seed}): ${w ? w.description : ""}. Press Run planner to return to the scenario.`;
-      document.getElementById("viewer").scrollIntoView({ behavior: "smooth" });
-    } catch (e) { $("simStatus").textContent = "Replay failed: " + e.message; }
-  }));
+      const overrides = { ...defaultsFor(text, name), ...(c.settings || {}) };
+      const p = Engine.solve(text, name, { foresight: $("optForesight").checked, bpr: $("optBpr").checked, overrides });
+      results.push({ c, p, tt: totals(p), checks: checksOf(p.reportText) });
+    } catch (e) { results.push({ c, error: e.message }); }
+    renderCases(results);
+  }
+  $("caseStatus").textContent = `${results.length} cases · ${results.filter((r) => r.checks && r.checks.roads && r.checks.closed && r.checks.shelters).length} pass all constraint checks.`;
+}
+function renderCases(results) {
+  let group = "", html = `<tr><th>Case</th><th>What it tests</th><th class="num">People</th><th class="num">Safe</th><th class="num">Finish</th><th class="num">Cars / EMS done</th><th class="num">vs. best</th><th>Checks</th><th></th></tr>`;
+  CASES.forEach((c, k) => {
+    if (c.group !== group) { group = c.group; html += `<tr><td colspan="9" style="background:var(--surface-2);font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3)">${esc(group)}</td></tr>`; }
+    const r = results[k];
+    const cells = !r ? `<td colspan="6" class="muted">…</td>` : r.error ? `<td colspan="6" class="bad">${esc(r.error)}</td>` : (() => {
+      const pct = Math.round((r.tt.safe / Math.max(1, r.tt.people)) * 100), gap = r.p.lowerBoundMin > 0 && r.tt.notReached === 0 ? `+${Math.round((r.p.completionMin / r.p.lowerBoundMin - 1) * 100)}%` : "–";
+      const ck = (ok, l) => `<span class="${ok ? "ok" : "bad"}" title="${l}">${ok ? "✓" : "✗"}</span>`;
+      return `<td class="num">${r.tt.people.toLocaleString()}</td><td class="num ${pct < 100 ? "warn" : "ok"}">${pct}%</td><td class="num">${r.p.completionMin} min</td>
+        <td class="num">${r.p.carCompletionMin} / ${r.p.emsCompletionMin || "–"}</td><td class="num">${gap}</td>
+        <td class="checks">${ck(r.checks.roads, "road capacity")}${ck(r.checks.closed, "closed roads")}${ck(r.checks.shelters, "shelter capacity")}</td>`;
+    })();
+    html += `<tr class="case${current.id === c.id ? " sel" : ""}" data-id="${c.id}" style="cursor:pointer"><td><b>${esc(c.name)}</b></td><td class="muted">${esc(c.tests)}</td>${cells}<td><button class="link" data-dl="${c.id}" title="Download as a scenario file">.txt</button></td></tr>`;
+  });
+  $("caseTable").innerHTML = html;
+}
+function caseFileText(c, settings) {
+  let text = caseText(c);
+  const isTown = /Pairwise distances between towns/.test(text);
+  if (!isTown && settings) text += "\n# Assumptions\n" + SETTINGS.map((s) => `${KEY_OF[s.key]}: ${settings[s.key]}`).join("\n") + "\n";
+  return text;
+}
+function downloadText(filename, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-// ---------- risk-aware mode ----------
-let riskCache = null, riskBusy = false;  // { key, result }
-const riskKey = () => JSON.stringify([$("scenarioText").value, $("optForesight").checked, $("optBpr").checked,
-  [...document.querySelectorAll(".simType:checked")].map((c) => c.value), +$("simSeed").value, +$("riskLearn").value, +$("riskTune").value, +$("riskTest").value]);
-const modelActive = (m) => !!m && (m.routeWeight > 0 || m.shelterWeight > 0 || m.emsWeight > 0);
-async function trainRisk(report) {
-  const types = [...document.querySelectorAll(".simType:checked")].map((c) => c.value);
-  const g = Engine.trainRiskAwareGen($("scenarioText").value, currentName(), { foresight: $("optForesight").checked, bpr: $("optBpr").checked },
-    { learnRuns: +$("riskLearn").value, tuneRuns: +$("riskTune").value, testRuns: +$("riskTest").value,
-      seed: Math.max(0, Math.floor(+$("simSeed").value || 0)), types: types.length ? types : undefined });
+// ---------- plan ahead: disaster simulator ----------
+const simTypes = () => [...document.querySelectorAll(".simType:checked")].map((c) => c.value);
+let simBusy = false;
+async function drive(gen, report) {
   let r;
   for (;;) {
     const slice = performance.now();
-    do { r = g.next(); } while (!r.done && performance.now() - slice < 40);
+    do { r = gen.next(); } while (!r.done && performance.now() - slice < 40);
     report(r.done ? 1 : r.value);
-    if (r.done) break;
+    if (r.done) return r.value;
     await new Promise((res) => setTimeout(res, 0));
   }
-  riskCache = { key: riskKey(), result: r.value };
-  return r.value;
+}
+async function runSimulation() {
+  if (simBusy) return;
+  const types = simTypes();
+  if (!types.length) { $("simStatus").textContent = "Pick at least one disaster type."; return; }
+  simBusy = true; $("simRun").disabled = true;
+  const t0 = performance.now(), runs = +$("simRuns").value, seed = Math.max(0, Math.floor(+$("simSeed").value || 0));
+  try {
+    const res = await drive(Engine.simulateGen($("scenarioText").value, scenarioName(), modeOptions(), { runs, seed, types }),
+      (f) => { $("simBar").style.width = `${Math.round(f * 100)}%`; $("simStatus").textContent = f < 1 ? `Simulating… ${Math.round(f * 100)}%` : ""; });
+    $("simStatus").textContent = `${runs * types.length} disasters in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+    renderSimulation({ ...res, text: $("scenarioText").value, name: scenarioName(), opts: modeOptions() });
+  } catch (e) { $("simStatus").textContent = "Simulation failed: " + e.message; }
+  simBusy = false; $("simRun").disabled = false;
+}
+function renderSimulation(sim) {
+  const d = sim.data, heat = (share) => `background:color-mix(in srgb, var(--bad) ${Math.round(share * 55)}%, transparent)`;
+  const summary = d.summary.map((s) => {
+    const w = d.worst.find((x) => x.type === s.type);
+    return `<tr><td>${ICON[s.type]} ${s.type}</td><td class="num">${Math.round(s.strandedShare * 100)}%</td><td class="num">${s.strandedMean.toFixed(1)}</td><td class="num">${s.finishMean.toFixed(0)} / ${s.finishP90}</td>
+      <td class="num">${s.roadsClosed.toFixed(1)} · ${s.sheltersLost.toFixed(1)}</td><td>${w ? `<button class="link" data-replay="${s.type}|${w.seed}|${w.run}">replay worst</button>` : ""}</td></tr>`;
+  }).join("");
+  const zrows = d.zones.map((z) => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.score.toFixed(2)}</td>${z.perType.map((p) => p
+    ? `<td class="num" style="${heat(p.stranded)}">${Math.round(p.stranded * 100)}%</td><td class="num" style="${heat(p.few)}">${Math.round(p.few * 100)}%</td>` : `<td colspan="2">–</td>`).join("")}</tr>`).join("");
+  $("simOut").innerHTML = `<h3>Disaster simulation results</h3>
+    <div class="grid g2">
+      <div class="tablewrap"><table><tr><th>Disaster</th><th class="num">Runs with stranded</th><th class="num">Mean stranded</th><th class="num">Finish mean / 90%</th><th class="num">Roads · shelters lost</th><th></th></tr>${summary}</table></div>
+      <div class="tablewrap"><table><tr><th>Zone</th><th class="num">Score</th>${d.types.map((t) => `<th class="num">${ICON[t]} stranded</th><th class="num">≤1 exit</th>`).join("")}</tr>${zrows}</table></div>
+    </div>
+    <h4 style="margin-top:14px">Action plan</h4>
+    <ol style="margin:0;padding-left:20px;font-size:.9rem">${d.actions.map((a) => `<li style="margin-bottom:8px"><b>${esc(a.name)}</b> <span class="muted">score ${a.score.toFixed(2)}, worst under ${a.worstType}</span><ul style="margin:3px 0 0;padding-left:18px">${a.lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></li>`).join("")}</ol>
+    ${d.shelters.length || d.roads.length ? `<p class="muted">${d.shelters.map(esc).join("<br>")}${d.shelters.length && d.roads.length ? "<br>" : ""}${d.roads.length ? "Roads lost most often: " + d.roads.map(esc).join("; ") : ""}</p>` : ""}
+    <details><summary class="muted" style="cursor:pointer">Full simulation report</summary><pre style="margin-top:6px;max-height:380px">${esc(sim.reportText)}</pre></details>`;
+  $("simOut").querySelectorAll("[data-replay]").forEach((b) => (b.onclick = () => {
+    const [type, seed, run] = b.dataset.replay.split("|");
+    setPlan(Engine.solveDisaster(sim.text, sim.name, sim.opts, type, +seed, d.horizonMin));
+    $("err").textContent = `Showing simulated ${type} run #${run} (seed ${seed}). Change any setting to go back.`;
+    $("play").scrollIntoView({ behavior: "smooth" });
+  }));
+}
+
+// ---------- plan ahead: risk-aware ----------
+async function trainRisk(report) {
+  const types = simTypes();
+  const res = await drive(Engine.trainRiskAwareGen($("scenarioText").value, scenarioName(), modeOptions(),
+    { learnRuns: +$("riskLearn").value, tuneRuns: +$("riskTune").value, testRuns: +$("riskTest").value, seed: Math.max(0, Math.floor(+$("simSeed").value || 0)), types: types.length ? types : undefined }), report);
+  riskCache = { key: riskKey(), result: res };
+  return res;
 }
 async function runRiskEvaluation() {
   if (riskBusy) return;
   riskBusy = true; $("riskRun").disabled = true;
   const t0 = performance.now();
   try {
-    const result = await trainRisk((f) => { $("riskBar").style.width = `${Math.round(f * 100)}%`; $("riskStatus").textContent = f < 1 ? `Learning, tuning and testing… ${Math.round(f * 100)}%` : ""; });
+    const r = await trainRisk((f) => { $("riskBar").style.width = `${Math.round(f * 100)}%`; $("riskStatus").textContent = f < 1 ? `Learning, tuning, testing… ${Math.round(f * 100)}%` : ""; });
     $("riskStatus").textContent = `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
-    renderRisk(result);
+    renderRisk(r);
   } catch (e) { $("riskStatus").textContent = "Failed: " + e.message; }
   riskBusy = false; $("riskRun").disabled = false;
 }
 function renderRisk(r) {
-  const w = r.tuned, arrow = (a, b, d = 1) => `${a.toFixed(d)} → <b>${b.toFixed(d)}</b>`;
-  const better = (a, b) => (b < a - 1e-9 ? "color:var(--good)" : b > a + 1e-9 ? "color:var(--bad)" : "");
-  const rows = r.comparison.map((c) => `<tr><td>${ICON[c.type]} ${c.type}</td>
-    <td class="num" style="${better(c.strandedPlain, c.strandedRisk)}">${arrow(c.strandedPlain, c.strandedRisk)}</td>
-    <td class="num" style="${better(c.runsPlain, c.runsRisk)}">${Math.round(c.runsPlain * 100)}% → <b>${Math.round(c.runsRisk * 100)}%</b></td>
-    <td class="num" style="${better(c.finishPlain, c.finishRisk)}">${arrow(c.finishPlain, c.finishRisk)}</td></tr>`).join("");
+  const w = r.tuned, cmp = (a, b, d = 1) => `<span class="${b < a - 1e-9 ? "ok" : b > a + 1e-9 ? "bad" : ""}">${a.toFixed(d)} → ${b.toFixed(d)}</span>`;
+  const rows = r.comparison.map((c) => `<tr><td>${ICON[c.type]} ${c.type}</td><td class="num">${cmp(c.strandedPlain, c.strandedRisk)}</td><td class="num">${cmp(c.finishPlain, c.finishRisk)}</td></tr>`).join("");
   const ps = r.plainScenario;
-  $("riskOut").innerHTML = `
-    <div class="grid g2" style="margin-top:14px">
-      <div class="card"><h4>Chosen weights</h4><div class="type-card"><div class="big" style="font-size:1.1rem">route ${w.routeWeight} · shelter ${w.shelterWeight} · EMS ${w.emsWeight}</div></div>
-        <p style="margin:8px 0 0;font-size:.92rem"><b>Verdict:</b> ${esc(r.verdict)}</p>
-        ${r.generalised ? `<button class="primary" id="riskUse" style="margin-top:10px">Use in the live viewer</button>` : ""}</div>
-      <div class="card"><h4>What it learned</h4><ul style="font-size:.88rem">
-        <li><b>Roads most likely to close:</b> ${r.learned.roads.map(([id, v]) => `${esc(id)} ${Math.round(v * 100)}%`).join(", ") || "none"}</li>
-        <li><b>Shelters most likely to be lost:</b> ${r.learned.shelters.map(([id, v]) => `${esc(id)} ${Math.round(v * 100)}%`).join(", ") || "none"}</li>
-        <li><b>Most vulnerable zones:</b> ${r.learned.zones.map(([id, v]) => `${esc(id)} ${v.toFixed(2)}`).join(", ") || "none"}</li></ul></div>
+  $("riskOut").innerHTML = `<h3>Risk-aware results</h3>
+    <div class="grid g2">
+      <div class="card"><div><b>Weights:</b> route ${w.routeWeight} · shelter ${w.shelterWeight} · EMS ${w.emsWeight}</div>
+        <p style="margin:6px 0 0;font-size:.9rem"><b>Verdict:</b> ${esc(r.verdict)}</p>
+        <p class="muted" style="margin:6px 0 0">Riskiest roads: ${r.learned.roads.map(([id, v]) => `${esc(id)} ${Math.round(v * 100)}%`).join(", ") || "none"}.</p>
+        ${r.generalised ? `<button class="primary" id="riskUse" style="margin-top:8px">Use in the playground</button>` : ""}</div>
+      <div class="tablewrap"><table><tr><th>Held-out disasters</th><th class="num">Mean stranded</th><th class="num">Mean finish (min)</th></tr>${rows}
+        <tr><td>Scenario as given</td><td class="num">${ps.strandedPlain} → ${ps.strandedRisk}</td><td class="num">${ps.finishPlain} → ${ps.finishRisk}</td></tr></table></div>
     </div>
-    <h4 style="margin:16px 0 6px">Held-out disasters: plain → risk-aware</h4>
-    <div class="tablewrap"><table><thead><tr><th>Disaster</th><th class="num">Stranded (mean people)</th><th class="num">Runs with anyone stranded</th><th class="num">Finish (mean min)</th></tr></thead><tbody>${rows}
-      <tr><td>Plain scenario as given</td><td class="num">${ps.strandedPlain} → <b>${ps.strandedRisk}</b></td><td></td><td class="num">${ps.finishPlain} → <b>${ps.finishRisk}</b>${ps.finishRisk > ps.finishPlain ? ` <span style="color:var(--ink-3)">(cost of caution)</span>` : ""}</td></tr></tbody></table></div>
-    <details style="margin-top:12px"><summary>Full risk-aware report (same text as <code>evac --risk-aware</code>)</summary><pre style="margin-top:8px;max-height:420px">${esc(r.reportText)}</pre></details>`;
-  const use = document.getElementById("riskUse");
-  if (use) use.onclick = () => { $("optRisk").checked = true; runPlanner(); document.getElementById("viewer").scrollIntoView({ behavior: "smooth" }); };
+    <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Full risk-aware report</summary><pre style="margin-top:6px;max-height:380px">${esc(r.reportText)}</pre></details>`;
+  const use = $("riskUse");
+  if (use) use.onclick = () => { $("optRisk").checked = true; runPlanner(); $("play").scrollIntoView({ behavior: "smooth" }); };
 }
 
 // ---------- wiring ----------
 function init() {
-  const sel = $("preset");
-  for (const name of [...Object.keys(PRESETS), "Custom (edit the text)"]) sel.add(new Option(name, name));
-  sel.onchange = () => { if (PRESETS[sel.value]) { $("scenarioText").value = PRESETS[sel.value]; runPlanner(); } };
-  $("scenarioText").value = PRESETS["Dynamic scenario (Appendix A.2)"];
-  sel.value = "Dynamic scenario (Appendix A.2)";
-  $("scenarioText").addEventListener("input", () => { sel.value = "Custom (edit the text)"; });
-  $("runBtn").onclick = () => { $("err").style.color = ""; runPlanner(); };
-  $("scenarioText").addEventListener("change", () => { if ($("optRisk").checked) runPlanner(); });
-  $("simRun").onclick = runSimulation;
-  for (const id of ["optForesight", "optBpr", "optRisk"]) $(id).onchange = runPlanner;
-  $("riskRun").onclick = runRiskEvaluation;
-  $("playBtn").onclick = () => {
-    if (t >= view.endT) t = 0;
-    playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play";
+  // Scenario picker, grouped like the test-case table.
+  const sel = $("caseSel");
+  let group = null, og = null;
+  for (const c of CASES) {
+    if (c.group !== group) { group = c.group; og = document.createElement("optgroup"); og.label = group; sel.appendChild(og); }
+    og.appendChild(new Option(c.name, c.id));
+  }
+  sel.onchange = () => loadCase(CASES.find((c) => c.id === sel.value));
+  // Sliders
+  $("settings").innerHTML = SETTINGS.map((s) => `<div class="setting"><div class="lab">${s.label}<b id="val-${s.key}"></b></div>
+    <input type="range" id="set-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" aria-label="${s.label}">${s.hint ? `<div class="hint">${s.hint}</div>` : ""}</div>`).join("");
+  for (const s of SETTINGS) $(`set-${s.key}`).oninput = (e) => { $(`val-${s.key}`).textContent = s.fmt(parseFloat(e.target.value)); runSoon(false); };
+  $("resetSettings").onclick = () => { writeSettings(fileDefaults); runSoon(false); };
+  for (const id of ["optForesight", "optBpr"]) $(id).onchange = () => runSoon(true);
+  $("optRisk").onchange = runPlanner;
+  $("applyText").onclick = () => { fileDefaults = defaultsFor($("scenarioText").value, scenarioName()); writeSettings(fileDefaults); runPlanner(); };
+  $("download").onclick = () => {
+    let text = $("scenarioText").value;
+    if (!/Pairwise distances between towns/.test(text)) text += "\n# Assumptions\n" + SETTINGS.map((s) => `${KEY_OF[s.key]}: ${readSettings()[s.key]}`).join("\n") + "\n";
+    downloadText(`${current.id}.txt`, text);
   };
+  // Map tools
+  const tool = (id, key) => { $(id).onclick = () => { show[key] = !show[key]; $(id).classList.toggle("on", show[key]); draw(); }; };
+  tool("tLabels", "labels"); tool("tRisk", "risk");
+  $("tLegend").onclick = () => { const l = $("legend"); l.classList.toggle("show"); $("tLegend").classList.toggle("on", l.classList.contains("show")); };
+  $("playBtn").onclick = () => { if (t >= view.endT) t = 0; playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play"; };
   $("restartBtn").onclick = () => { t = 0; draw(); };
   $("scrub").oninput = (e) => { t = parseFloat(e.target.value); draw(); };
   $("ticks").onclick = (e) => { if (e.target.dataset.t) { t = +e.target.dataset.t; draw(); } };
+  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === "pane-" + b.dataset.tab));
+  }));
+  $("trace").onclick = (e) => { const d = e.target.closest("div[data-i]"); if (d) selectStep(+d.dataset.i); };
+  $("stepPlay").onclick = () => {
+    if (stepTimer) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay decisions"; return; }
+    let i = selectedStep < 0 || selectedStep >= plan.trace.length - 1 ? 0 : selectedStep + 1;
+    $("stepPlay").textContent = "❚❚ Stop";
+    stepTimer = setInterval(() => {
+      if (!plan.trace || i >= plan.trace.length) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay decisions"; return; }
+      selectStep(i++);
+    }, 400);
+  };
   $("jsonFile").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
     try {
       const p = JSON.parse(await f.text());
       if (!p.convoys || !p.roads) throw new Error("not a plan.json from evac --json");
-      p.emsVehicles ??= []; p.emsTrips ??= []; p.emsLeft ??= [];
-      p.carCompletionMin ??= p.completionMin; p.emsCompletionMin ??= 0;
-      setPlan(p);
-      $("err").textContent = "";
+      p.emsVehicles ??= []; p.emsTrips ??= []; p.emsLeft ??= []; p.carCompletionMin ??= p.completionMin; p.emsCompletionMin ??= 0;
+      setPlan(p); $("err").textContent = `Showing ${f.name} from the C++ program.`;
     } catch (err) { $("err").textContent = "Could not load: " + err.message; }
     e.target.value = "";
   };
-  document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
-    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
-    document.querySelectorAll(".tabpane").forEach((p) => p.classList.toggle("on", p.id === "tab-" + b.dataset.tab));
-  });
-  $("trace").onclick = (e) => { const d = e.target.closest("div[data-i]"); if (d) selectStep(+d.dataset.i); };
-  $("stepPlay").onclick = () => {
-    if (stepTimer) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay planning steps"; return; }
-    playing = false; $("playBtn").textContent = "▶ Play";
-    let i = selectedStep < 0 || selectedStep >= plan.trace.length - 1 ? 0 : selectedStep + 1;
-    $("stepPlay").textContent = "❚❚ Stop";
-    stepTimer = setInterval(() => {
-      if (!plan.trace || i >= plan.trace.length) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay planning steps"; return; }
-      selectStep(i++);
-    }, 450);
+  // Test cases
+  $("runCases").onclick = runCases;
+  $("caseTable").onclick = (e) => {
+    const dl = e.target.closest("[data-dl]");
+    if (dl) { const c = CASES.find((x) => x.id === dl.dataset.dl); downloadText(`${c.id}.txt`, caseFileText(c, { ...defaultsFor(caseText(c), FILES[c.base].name), ...(c.settings || {}) })); return; }
+    const row = e.target.closest("tr.case");
+    if (row) { loadCase(CASES.find((x) => x.id === row.dataset.id)); document.querySelectorAll("tr.case").forEach((r) => r.classList.toggle("sel", r === row)); $("play").scrollIntoView({ behavior: "smooth" }); }
   };
-
-  // Drag nodes + road tooltips.
+  // Plan ahead
+  $("simRun").onclick = runSimulation;
+  $("riskRun").onclick = runRiskEvaluation;
+  // Hover: roads and nodes
   let drag = -1;
   const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   canvas.addEventListener("pointerdown", (e) => {
     const m = at(e);
-    drag = pos.findIndex((_, i) => { const p = px(i); return Math.hypot(p.x - m.x, p.y - m.y) < 26; });
+    drag = pos.findIndex((_, i) => { const p = px(i); return Math.hypot(p.x - m.x, p.y - m.y) < 22; });
     if (drag >= 0) canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
-    const m = at(e);
-    if (drag >= 0) {
-      pos[drag] = { x: Math.min(1, Math.max(0, (m.x - PAD) / (W - 2 * PAD))), y: Math.min(1, Math.max(0, (m.y - PAD * 0.8) / (H - 1.8 * PAD))) };
-      draw(); return;
+    const m = at(e), tip = $("tip");
+    if (drag >= 0) { pos[drag] = { x: Math.min(1, Math.max(0, (m.x - PAD) / (W - 2 * PAD))), y: Math.min(1, Math.max(0, (m.y - PAD * 0.75) / (H - 1.75 * PAD))) }; draw(); return; }
+    if (!plan) return;
+    let html = null;
+    const node = pos.findIndex((_, i) => { const p = px(i); return Math.hypot(p.x - m.x, p.y - m.y) < 18; });
+    if (node >= 0) {
+      const nd = plan.nodes[node];
+      html = `<b>${esc(nd.name)}</b>${nd.shelter ? ` · shelter<br>${nd.capacity.toLocaleString()} beds, ${(plan.shelterUsed[node] || 0).toLocaleString()} sheltered` : ""}${nd.population ? `<br>${nd.population.toLocaleString()} residents` : ""}${view.riskOf[node] ? `<br>risk: ${view.riskOf[node]}` : ""}`;
+    } else {
+      let best = null;
+      plan.roads.forEach((road, r) => {
+        const a = px(road.a), b = px(road.b), dx = b.x - a.x, dy = b.y - a.y;
+        const k = Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        const d = Math.hypot(a.x + k * dx - m.x, a.y + k * dy - m.y);
+        if (d < 8 && (!best || d < best.d)) best = { d, r };
+      });
+      if (best) {
+        const road = plan.roads[best.r], f = factorAt(road, t), tm = Math.floor(t);
+        const twoWay = view.used[2 * best.r][tm] > 0 && view.used[2 * best.r + 1][tm] > 0;
+        html = `<b>${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}%, ${road.travelMin} min<br>${twoWay ? "two-way this minute (50% each way)" : "one-way this minute (100%)"}<br>busiest direction: ${Math.round(Math.max(utilization(2 * best.r, t), utilization(2 * best.r + 1, t)) * 100)}% of capacity`;
+      }
     }
-    let best = null;
-    plan.roads.forEach((road, r) => {
-      const a = px(road.a), b = px(road.b), dx = b.x - a.x, dy = b.y - a.y;
-      const k = Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-      const d = Math.hypot(a.x + k * dx - m.x, a.y + k * dy - m.y);
-      if (d < 10 && (!best || d < best.d)) best = { d, r };
-    });
-    const tip = $("tip");
-    if (!best) { tip.style.display = "none"; return; }
-    const road = plan.roads[best.r], f = factorAt(road, t), tm = Math.floor(t);
-    const twoWay = view.used[2 * best.r][tm] > 0 && view.used[2 * best.r + 1][tm] > 0;
-    const dirs = [road.a, road.b].map((from) => {
-      const to = from === road.a ? road.b : road.a, c = view.ch(best.r, from);
-      return `${plan.nodes[from].name}→${plan.nodes[to].name}: ${Math.round(utilization(c, t) * 100)}% last hour, ${view.uPre[c][view.T]} veh total`;
-    });
-    tip.innerHTML = `<b>Road ${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}% = ${Math.round(road.capacityVehHr * f)} veh/h<br>` +
-      `this minute: ${twoWay ? "two-way, 50% each direction" : "one-way, 100% available"}<br>travel ${road.travelMin} min<br>${dirs.map(esc).join("<br>")}`;
-    tip.style.display = "block";
-    tip.style.left = Math.min(m.x + 14, W - 250) + "px"; tip.style.top = m.y + 14 + "px";
+    if (!html) { tip.style.display = "none"; return; }
+    tip.innerHTML = html; tip.style.display = "block";
+    tip.style.left = Math.min(m.x + 12, W - 250) + "px"; tip.style.top = m.y + 12 + "px";
   });
   canvas.addEventListener("pointerup", () => { drag = -1; });
   canvas.addEventListener("pointerleave", () => { $("tip").style.display = "none"; });
   window.addEventListener("resize", () => { resize(); draw(); });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (plan) { view = derive(plan); draw(); } });
 
-  runPlanner();
-  buildResults();
+  loadCase(CASES[0]);
+  runCases();
   requestAnimationFrame(frame);
 }
 init();

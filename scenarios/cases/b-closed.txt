@@ -1,0 +1,20 @@
+# DEC 2026 Programming Case - Initial Scenario Input File
+================================================
+NODES: 6
+LOCATIONS: A, B, C, D, E, F
+SHELTERS: A, B
+SHELTER_CAPACITIES: A:1200, B:1500
+POPULATIONS: B:600, D:400, E:800, F:500
+VEHICLE_OCCUPANCY: 2.5
+
+# ROAD_ID, DISTANCE_KM, CAPACITY_VEH_HR, TRAVEL_TIME_MIN, CONDITION
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 4, Normal
+C-D, 5, 600, 7, Normal
+B-E, 4, 300, 6, Normal
+D-F, 4, 350, 6, Normal
+E-F, 3, 500, 5, Normal
+
+# Test case "b-closed" (base: initial.txt): Most beds gone: places are shared between car evacuees and EMS.
+CLOSED_SHELTERS: B

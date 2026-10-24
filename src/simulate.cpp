@@ -161,8 +161,8 @@ std::vector<Event> generateDisaster(const Scenario& base, const std::string& typ
     // exposure into timed condition-change events.
     if (type == "wildfire") {
         // A front grows from the epicentre until it is contained; smoke runs ahead of it.
-        double r0 = rng.uniform(0.0, 0.1), speed = rng.uniform(0.003, 0.01), smoke = rng.uniform(0.1, 0.2);
-        double contained = rng.uniform(0.35, 0.85);
+        double r0 = rng.uniform(0.0, 0.1), speed = rng.uniform(0.001, 0.004), smoke = rng.uniform(0.04, 0.08);
+        double contained = rng.uniform(0.08, 0.25);
         for (int r = 0; r < m; ++r) {
             double d = (norm(base.roads[r].a) + norm(base.roads[r].b)) / 2;
             double tSmoke = (d - r0 - smoke) / speed, tFire = (d - r0) / speed;

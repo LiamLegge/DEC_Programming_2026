@@ -319,7 +319,7 @@ footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-to
     <div class="card"><h4>Shelters and tents</h4><ul class="alist">
       <li>Shelters can be filled to 100% of their beds<span class="val">100%</span><span class="why">No safety margin.</span></li>
       <li>Share of cars carrying a 4-person tent<span class="val">10% · TENT_CAR_SHARE</span><span class="why">A tent is pitched where its car arrives and adds 4 places there; tent space is unlimited.</span></li>
-      <li>When people outnumber places, they are shared in proportion to need<span class="val">fair share</span><span class="why">EMS keeps road priority but not first claim on beds; places nobody can use are passed on.</span></li>
+      <li>When people outnumber places, every zone gets the same share of its people<span class="val">fair share</span><span class="why">Car evacuees and EMS pickups alike; EMS keeps road priority but not first claim on beds. Places nobody can use are passed on.</span></li>
       <li>A closing shelter keeps people inside and those on their final road<span class="val">stop admitting</span><span class="why">Models an order to stop admitting, not an eviction.</span></li>
     </ul></div>
     <div class="card"><h4>Events and planning</h4><ul class="alist">
@@ -341,7 +341,7 @@ footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-to
   <p class="sub">What the model does not do yet, how much it matters, and what would fix it.</p>
   <div class="grid g3">
     <div class="card"><h4>Model</h4>
-      <div class="gap"><span class="tag high">high</span> No fairness between zones when shelters are short. Places are shared fairly between car evacuees and EMS, but among car evacuees the nearest zones fill shelters first.<span class="fix">Fix: per-zone quotas in proportion to population.</span></div>
+      <div class="gap"><span class="tag med">med</span> Fairness costs time. When shelters are short every zone now gets the same share of places, so EMS must also serve distant zones ("Shelter B lost": EMS finishes at minute 465 instead of 272).<span class="fix">Fix: a tunable fairness weight, or stage distant zones' pickups earlier.</span></div>
       <div class="gap"><span class="tag med">med</span> Greedy, not optimal. The report's lower bound shows the gap (2% on the initial scenario), but the bound is loose once shelters fail.<span class="fix">Fix: a small time-expanded LP to check optimality on test files.</span></div>
       <div class="gap"><span class="tag med">med</span> EMS vans make one pickup per run and never combine nearby groups.<span class="fix">Fix: multi-stop runs when groups are smaller than a van.</span></div>
       <div class="gap"><span class="tag med">med</span> Road direction can switch every minute; real contraflow switches rarely and takes time to set up.<span class="fix">Fix: fixed one-way designations per road for a time window.</span></div>
@@ -870,7 +870,7 @@ const Engine = (() => {
       this.vanRetired = this.vans.map(() => false);
       this.vanBusy = this.vans.map(() => false);
       this.requests = []; this.trips = [];
-      this.emsQuota = -1; this.emsPlaced = 0; this.shortfall = null;
+      this.quotasOn = false; this.carQuotaLeft = []; this.emsQuotaLeft = []; this.shortfall = null;
     }
     dirOf(road, from) { return from === this.sc.roads[road].a ? 0 : 1; }
     channelOf(road, from) { return 2 * road + this.dirOf(road, from); }
@@ -975,11 +975,23 @@ const Engine = (() => {
       while (v > 0 && !fits(v)) v--;
       return v;
     }
+    // How many of this convoy's cars its zone's fair share still allows.
+    vehiclesQuotaAllows(c) {
+      if (!this.quotasOn) return c.vehicles;
+      const left = this.carQuotaLeft[c.origin];
+      if (left <= 0) return 0;
+      if (c.people <= left) return c.vehicles;
+      let v = Math.floor((left * c.vehicles) / c.people);
+      while (v > 0 && Planner.peopleFor(c, v) > left) v--;
+      return v;
+    }
     commit(idx, p, candidates) {
       const c = this.pending[idx], sc = this.sc;
       let flow = c.vehicles, limit = `the whole group (${c.vehicles} cars)`;
       const accept = this.vehiclesShelterAccepts(p.target, c);
       if (accept < flow) { flow = accept; limit = `room left in Shelter ${sc.nodes[p.target]}`; }
+      const quota = this.vehiclesQuotaAllows(c);
+      if (quota < flow) { flow = quota; limit = `${sc.nodes[c.origin]}'s fair share of scarce shelter places`; }
       for (const leg of p.legs) {
         const free = this.freeSlots(leg.road, leg.from, leg.enter);
         if (free < flow) { flow = free; limit = `road ${sc.nodes[leg.from]}→${sc.nodes[leg.to]} in minute ${leg.enter} (${free} free slot${free === 1 ? "" : "s"})`; }
@@ -990,6 +1002,7 @@ const Engine = (() => {
       this.reserve(p.legs, flow);
       this.shelterUsed[p.target] += part.people;
       this.shelterTents[p.target] += part.tents;
+      if (this.quotasOn) this.carQuotaLeft[c.origin] -= part.people;
       this.committed.push(part);
       this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.target, arrival: p.arrival,
         legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people,
@@ -1002,6 +1015,7 @@ const Engine = (() => {
         let bestIdx = -1, best = null, candidates = 0;
         for (let i = 0; i < this.pending.length; i++) {
           const c = this.pending[i];
+          if (this.vehiclesQuotaAllows(c) <= 0) continue; // this zone has used its fair share this round
           const p = this.earliestPath(c.node, c.ready, (u, t) => this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0,
             (u) => this.shelterPenalty(u));
           if (p) candidates++;
@@ -1049,31 +1063,33 @@ const Engine = (() => {
         trip.outbound.push(...p.legs);
         trip.shelter = p.target; trip.arrival = p.arrival;
         this.shelterUsed[p.target] += trip.people;
-        this.emsPlaced += trip.people;
+        if (this.quotasOn) this.emsQuotaLeft[trip.zone] -= trip.people; // passengers aboard are always placed
         this.vanBusy[trip.vehicle] = false; this.vanNode[trip.vehicle] = p.target; this.vanReady[trip.vehicle] = p.arrival;
         this.trace.push({ kind: "emsReroute", vehicle: trip.vehicle, node: trip.node, people: trip.people, shelter: p.target,
           arrival: p.arrival, legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) });
       }
+      // A van that found nobody eligible earlier may find someone now (e.g. after quotas lift).
+      for (let i = 0; i < this.vans.length; i++) this.vanRetired[i] = false;
       while (true) {
         let v = -1;
         for (let i = 0; i < this.vans.length; i++)
           if (!this.vanRetired[i] && !this.vanBusy[i] && (v < 0 || this.vanReady[i] < this.vanReady[v])) v = i;
-        const anyWaiting = this.requests.some((r) => r.people > 0 && !r.blocked);
+        const eligible = (r) => r.people > 0 && !r.blocked && (!this.quotasOn || this.emsQuotaLeft[r.node] > 0);
+        const anyWaiting = this.requests.some(eligible);
         if (v < 0 || !anyWaiting) break;
-        if (this.emsQuota >= 0 && this.emsPlaced >= this.emsQuota) break; // EMS has used its fair share of places
         const findRequest = (u, t) => {
           let best = -1;
           this.requests.forEach((r, i) => {
-            if (r.node === u && r.people > 0 && !r.blocked && r.ready <= t && (best < 0 || r.ready < this.requests[best].ready)) best = i;
+            if (r.node === u && eligible(r) && r.ready <= t && (best < 0 || r.ready < this.requests[best].ready)) best = i;
           });
           return best;
         };
         let maxBonus = 0;
-        for (const r of this.requests) if (r.people > 0 && !r.blocked) maxBonus = Math.max(maxBonus, this.zoneBonus(r.node));
+        for (const r of this.requests) if (eligible(r)) maxBonus = Math.max(maxBonus, this.zoneBonus(r.node));
         const inb = this.earliestPath(this.vanNode[v], this.vanReady[v], (u, t) => findRequest(u, t) >= 0, (u) => -this.zoneBonus(u), maxBonus);
         if (!inb) {
           let next = INF;
-          for (const r of this.requests) if (r.people > 0 && !r.blocked && r.ready > this.vanReady[v]) next = Math.min(next, r.ready);
+          for (const r of this.requests) if (eligible(r) && r.ready > this.vanReady[v]) next = Math.min(next, r.ready);
           if (next < INF) this.vanReady[v] = next; else this.vanRetired[v] = true;
           continue;
         }
@@ -1082,8 +1098,7 @@ const Engine = (() => {
         const out = this.earliestPath(inb.target, pickupDone, shelterWithRoom(1), (u) => this.shelterPenalty(u));
         if (!out) { this.requests[req].blocked = true; continue; }
         let load = Math.min(sc.emsCapacity, this.requests[req].people, this.shelterRoom(out.target));
-        if (this.emsQuota >= 0) load = Math.min(load, this.emsQuota - this.emsPlaced);
-        this.emsPlaced += load;
+        if (this.quotasOn) { load = Math.min(load, this.emsQuotaLeft[inb.target]); this.emsQuotaLeft[inb.target] -= load; }
         this.reserve(inb.legs, 1); this.reserve(out.legs, 1);
         this.shelterUsed[out.target] += load;
         this.requests[req].people -= load;
@@ -1190,29 +1205,38 @@ const Engine = (() => {
       return { released, emsReleased };
     }
     // Fair sharing of scarce places (see planner.cpp shareShelterPlaces).
+    // Every zone admits the same share of its people, cars and EMS alike (see planner.cpp).
     shareShelterPlaces(t) {
-      let beds = 0, tents = 0, cars = 0, ems = 0;
-      this.sc.nodes.forEach((_, i) => { if (this.sc.isShelter[i] && this.shelterOpenAt(i, t)) beds += Math.max(0, this.shelterRoom(i)); });
-      for (const c of this.pending) { cars += c.people; tents += c.tents; }
-      const tentPlaces = tents * this.sc.tentCapacity;
-      for (const r of this.requests) ems += r.people;
-      for (const tr of this.trips) if (tr.rerouting) ems += tr.people;
-      this.emsPlaced = 0;
-      if (ems === 0 || ems + cars <= beds + tentPlaces) { this.emsQuota = -1; return; }
-      if (cars === 0) this.emsQuota = beds;
-      else {
-        const k = ems / cars, r = tentPlaces / cars, denom = k + 1 - r;
-        this.emsQuota = denom > 0 ? Math.min(beds, Math.floor((k * beds) / denom)) : -1;
+      const sc = this.sc, n = sc.nodes.length;
+      let beds = 0;
+      const cars = new Array(n).fill(0), tentPlaces = new Array(n).fill(0), ems = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) if (sc.isShelter[i] && this.shelterOpenAt(i, t)) beds += Math.max(0, this.shelterRoom(i));
+      for (const c of this.pending) { cars[c.origin] += c.people; tentPlaces[c.origin] += c.tents * sc.tentCapacity; }
+      for (const r of this.requests) ems[r.node] += r.people;
+      for (const tr of this.trips) if (tr.rerouting) ems[tr.zone] += tr.people;
+      let demand = 0, allTents = 0, bedsNeeded = 0;
+      for (let z = 0; z < n; z++) { demand += cars[z] + ems[z]; allTents += tentPlaces[z]; bedsNeeded += ems[z] + Math.max(0, cars[z] - tentPlaces[z]); }
+      this.quotasOn = false;
+      if (demand <= beds + allTents || bedsNeeded <= 0) return;
+      const f = Math.min(1, beds / bedsNeeded);
+      this.quotasOn = true;
+      this.carQuotaLeft = new Array(n).fill(0); this.emsQuotaLeft = new Array(n).fill(0);
+      const zones = [];
+      for (let z = 0; z < n; z++) {
+        if (cars[z] + ems[z] === 0) continue;
+        this.carQuotaLeft[z] = Math.floor(f * cars[z]);
+        this.emsQuotaLeft[z] = Math.floor(f * ems[z]);
+        zones.push({ node: z, people: cars[z] + ems[z], places: this.carQuotaLeft[z] + this.emsQuotaLeft[z] });
       }
-      if (!this.shortfall && this.emsQuota >= 0)
-        this.shortfall = { min: t, demand: ems + cars, beds, tentPlaces, emsQuota: this.emsQuota };
+      if (!this.shortfall) this.shortfall = { min: t, demand, beds, tentPlaces: allTents, share: f, zones };
     }
     planRound(t) {
       this.shareShelterPlaces(t);
       this.planEms();
       this.planCars();
-      this.emsQuota = -1;
+      this.quotasOn = false; // leftovers: anyone still waiting may use places nobody else could
       this.planEms();
+      this.planCars();
     }
     run() {
       const sc = this.sc;
@@ -1522,8 +1546,8 @@ const Engine = (() => {
     const mid = (r) => (norm(base.roads[r].a) + norm(base.roads[r].b)) / 2;
     let description;
     if (type === "wildfire") {
-      const r0 = rng.uniform(0, 0.1), speed = rng.uniform(0.003, 0.01), smoke = rng.uniform(0.1, 0.2);
-      const contained = rng.uniform(0.35, 0.85);
+      const r0 = rng.uniform(0, 0.1), speed = rng.uniform(0.001, 0.004), smoke = rng.uniform(0.04, 0.08);
+      const contained = rng.uniform(0.08, 0.25);
       for (let r = 0; r < m; r++) {
         const d = mid(r), tSmoke = (d - r0 - smoke) / speed, tFire = (d - r0) / speed;
         if (d <= contained + smoke && tSmoke <= H) hits[r].push({ time: at(tSmoke), factor: 0.25, label: "Hazardous (smoke)" });
@@ -2045,7 +2069,8 @@ const Engine = (() => {
     if (plan.shortfall) {
       const f = plan.shortfall;
       L.push(`SHELTER SHORTFALL: at min ${f.min}, ${f.demand} people still needed a place but only ${f.beds} beds were free (plus up to ${f.tentPlaces} tent places, if every tent car got in).`);
-      L.push(`  Places are shared in proportion to need: up to ${f.emsQuota} beds for EMS pickups, the other ${f.beds - f.emsQuota} beds plus the tents they bring for car evacuees; places nobody can use are passed on.`);
+      L.push(`  Places are shared fairly: every zone gets places for about ${Math.round(f.share * 100)}% of its people, split the same way between car evacuees and EMS pickups:`);
+      L.push(`  ${f.zones.map((z) => `${sc.nodes[z.node]} ${z.places} of ${z.people}`).join(", ")}. Places nobody can use are passed on.`);
     }
     L.push(`STATUS: ${remaining === 0 ? "Completed Successful" : `Partial - ${remaining} people could not be evacuated`}`);
     L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (cars done at min ${plan.carCompletionMin}, EMS done at min ${plan.emsCompletionMin})`);
@@ -3126,7 +3151,7 @@ const CASES = [
   { id: "town", group: "Scenario files", name: "Town file (earlier run)", base: "town", tests: "Real coordinates, 45 roads, 174k people for 4.3k beds: oversubscribed shelters." },
   { id: "cd-closed", group: "Road failures", name: "C-D closed from the start", base: "initial", extra: "EVENTS:\n0, Road C-D changes to Closed", tests: "A key road is lost before anyone leaves." },
   { id: "flash", group: "Road failures", name: "Flash flood mid-run", base: "initial", extra: "EVENTS:\n20, Road B-C changes to Closed\n25, Road A-C changes to Reduced (50%)\n45, Road B-C changes to Normal", tests: "Two roads fail mid-evacuation; one reopens." },
-  { id: "b-closed", group: "Shelter failures", name: "Shelter B lost", base: "initial", extra: "CLOSED_SHELTERS: B", tests: "Most beds gone: places are shared between car evacuees and EMS." },
+  { id: "b-closed", group: "Shelter failures", name: "Shelter B lost", base: "initial", extra: "CLOSED_SHELTERS: B", tests: "Most beds gone: every zone gets the same share of the places left." },
   { id: "no-ems", group: "Assumption checks", name: "No EMS fleet", base: "initial", settings: { emsPerShelter: 0 }, tests: "What happens to the 15% without a ride." },
   { id: "big-fleet", group: "Assumption checks", name: "Double EMS fleet", base: "initial", settings: { emsPerShelter: 4 }, tests: "Is the finish time limited by the fleet?" },
   { id: "all-drive", group: "Assumption checks", name: "Everyone has a ride", base: "initial", settings: { carAccess: 1 }, tests: "Cost of the 85% car-access assumption." },

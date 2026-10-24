@@ -106,6 +106,13 @@ struct EventLog {
     long long emsTripsReplanned = 0;  // EMS runs cut short and re-planned
 };
 
+// One zone's fair share of scarce shelter places.
+struct ZoneShare {
+    int node = -1;
+    long long people = 0;  // people from this zone still needing a place
+    long long places = 0;  // places reserved for them (cars + EMS)
+};
+
 struct PlanResult {
     // Final categorized groups, vehicle trips, and counts produced by run().
     std::vector<Convoy> committed;    // car groups with a complete trip to a shelter
@@ -124,7 +131,9 @@ struct PlanResult {
     // place than were left. Places were then shared in proportion to need.
     bool shortfall = false;
     int shortfallMin = 0;
-    long long shortfallDemand = 0, shortfallBeds = 0, shortfallTentPlaces = 0, shortfallEmsQuota = 0;
+    long long shortfallDemand = 0, shortfallBeds = 0, shortfallTentPlaces = 0;
+    double shortfallShare = 0;              // share of each zone's people given a place
+    std::vector<ZoneShare> shortfallZones;
 };
 
 class Planner {
@@ -188,6 +197,7 @@ private:
     // Cars: determine how many vehicles fit, account for their people/tents,
     // commit a route, and repeatedly plan the best available convoy.
     long long vehiclesShelterAccepts(int shelter, const Convoy& c) const;
+    long long vehiclesQuotaAllows(const Convoy& c) const;
     static long long peopleFor(const Convoy& c, long long vehicles);
     static long long tentsFor(const Convoy& c, long long vehicles);
     void commit(size_t pendingIdx, const Path& p);
@@ -217,10 +227,14 @@ private:
     std::vector<long long> shelterUsed_;
     std::vector<long long> shelterTents_;
     long long carsTotal_ = 0, tentsTotal_ = 0;  // running totals for tent apportionment
-    long long emsQuota_ = -1, emsPlaced_ = 0;   // EMS share of scarce places this round (-1 = no limit)
+    // Fair shares of scarce places this round, per zone (origin node).
+    bool quotasOn_ = false;
+    std::vector<long long> carQuotaLeft_, emsQuotaLeft_;
     bool shortfall_ = false;
     int shortfallMin_ = 0;
-    long long shortfallDemand_ = 0, shortfallBeds_ = 0, shortfallTentPlaces_ = 0, shortfallEmsQuota_ = 0;
+    long long shortfallDemand_ = 0, shortfallBeds_ = 0, shortfallTentPlaces_ = 0;
+    double shortfallShare_ = 0;
+    std::vector<ZoneShare> shortfallZones_;
 
     std::vector<EmsVehicle> vans_;
     std::vector<int> vanNode_, vanReady_;     // where/when each van is next free

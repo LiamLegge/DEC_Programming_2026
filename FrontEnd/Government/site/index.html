@@ -22,10 +22,11 @@
     <aside class="panel card">
       <h2>Map layers</h2>
       <label class="toggle"><input type="checkbox" id="L-shelters" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3L12 3Z"/></svg> Shelter locations</label>
-      <label class="toggle"><input type="checkbox" id="L-heat" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3Zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.300 5 8s1.300 3 3 3Zm0 2c-2.300 0-7 1.200-7 3.500V19h14v-2.500C15 14.200 10.300 13 8 13Zm8 0c-.3 0-.6 0-1 .1 1.200.8 2 2 2 3.400V19h6v-2.500c0-2.300-4.700-3.500-7-3.500Z"/></svg> Person heatmap</label>
-      <label class="toggle"><input type="checkbox" id="L-ems" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M18.900 6a2 2 0 0 0-1.900-1.400H7A2 2 0 0 0 5.100 6L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.100-6ZM7 6.600h10l1.300 3.400H5.700L7 6.600Z"/></svg> EMS vehicles per node</label>
-      <label class="toggle"><input type="checkbox" id="L-count" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v14H3V5Zm4 6h2v8H7v-8Zm4-4h2v12h-2V7Zm4 7h2v5h-2v-5Zm4-9h2v14h-2V5Z"/></svg> Shelter person count</label>
-      <label class="toggle"><input type="checkbox" id="L-rescue" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-1 7h2l4 3-1.200 1.600L13 11.800V15l3 5h-2.300L12 17l-1.700 3H8l3-5v-3.200l-2.800 1.800L7 12l4-3Z"/></svg> Persons requiring rescue</label>
+      <label class="toggle"><input type="checkbox" id="L-heat" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M16 11c1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3 1.3 3 3 3Zm-8 0c1.7 0 3-1.3 3-3S9.7 5 8 5 5 6.300 5 8s1.300 3 3 3Zm0 2c-2.300 0-7 1.200-7 3.500V19h14v-2.500C15 14.200 10.300 13 8 13Zm8 0c-.3 0-.6.1-1 .1 1.200.8 2 2 2 3.400V19h6v-2.500c0-2.300-4.700-3.500-7-3.500Z"/></svg> Evacuation population heatmap</label>
+      <label class="toggle"><input type="checkbox" id="L-ems" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M18.900 6a2 2 0 0 0-1.900-1.400H7A2 2 0 0 0 5.100 6L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.100-6ZM7 6.600h10l1.300 3.400H5.700L7 6.600Z"/></svg> Planner EMS vehicles</label>
+      <label class="toggle"><input type="checkbox" id="L-count" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v14H3V5Zm4 6h2v8H7v-8Zm4-4h2v12h-2V7Zm4 7h2v5h-2v-5Zm4-9h2v14h-2V5Z"/></svg> Planned shelter use</label>
+      <label class="toggle"><input type="checkbox" id="L-rescue" checked> <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-1 7h2l4 3-1.200 1.600L13 11.800V15l3 5h-2.300L12 17l-1.700 3H8l3-5v-3.200l-2.800 1.800L7 12l4-3Z"/></svg> People not assigned</label>
+      <label class="toggle"><input type="checkbox" id="L-routes"> <svg class="ico" viewBox="0 0 24 24"><path d="M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm10 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9 7h6a3 3 0 0 1 3 3v3h-2v-3a1 1 0 0 0-1-1H9V7Z"/></svg> Planned convoy routes</label>
 
       <h2>Legend</h2>
       <ul class="legend">
@@ -33,10 +34,10 @@
         <li><span class="sw" style="background:#2e7d32"></span> Shelter under 50% full</li>
         <li><span class="sw" style="background:#ffc20e"></span> Shelter 50–85% full</li>
         <li><span class="sw" style="background:#c62828"></span> Shelter over 85% full</li>
-        <li>Shelter label: people / capacity; circle area scales with people (sample counts)</li>
-        <li><span class="grad"></span> Person density (low to high)</li>
-        <li><span class="sw" style="background:#d81b60;border-radius:50%"></span> Person requiring rescue</li>
-        <li><span class="sw ring"></span> Node area; number is EMS vehicles in it (red = none)</li>
+        <li>Shelter label: planned places used / capacity</li>
+        <li><span class="grad"></span> Evacuation population by town (low to high)</li>
+        <li><span class="sw" style="background:#d81b60;border-radius:50%"></span> People not assigned to a route</li>
+        <li>EMS markers show vehicles stationed by the planner</li>
       </ul>
 
       <button id="btn-refresh" class="btn secondary">Refresh now</button>

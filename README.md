@@ -28,6 +28,21 @@ to `scenarios/initial_report.txt`.
 | `--risk-aware` | Learn road/shelter/zone risk from simulated disasters → `<scenario>_riskaware.txt` |
 | `--seed S`, `--types LIST`, `--learn-runs N`, `--tune-runs N`, `--test-runs N` | Simulation settings |
 
+## Web front ends
+
+Run `npm start` for the citizen route finder, `npm run start:ems` for the
+authenticated operations dashboard, or `npm run start:all` for both. Each
+server runs the planner on the root `input.txt` scenario and serves its JSON
+plan to the browser; the dashboard displays the planner's population,
+shelter assignments, EMS positions, stranded groups, and convoy routes. The
+citizen route finder uses a planned convoy route from the nearest evacuation
+zone. It does not recalculate the scenario plan for individual vehicle, tent,
+or seat preferences.
+
+Set `EVAC_BINARY` to an existing planner executable, or place one at
+`build/evac`. If neither is present, the server compiles the C++ planner with
+`g++` on startup.
+
 ## Test cases
 
 `scenarios/` holds the case files (`initial`, `dynamic`, `stress`) and an

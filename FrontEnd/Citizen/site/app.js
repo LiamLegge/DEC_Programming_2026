@@ -1,7 +1,7 @@
 (() => {
   const cfg = window.APP_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null };
+  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null, legs: null };
 
   const setStatus = (el, msg, err) => { el.textContent = msg; el.classList.toggle("error", !!err); };
 
@@ -34,24 +34,22 @@
     const res = await fetch(`${cfg.API_BASE_URL}/route`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lat: loc.lat,
-        lng: loc.lng,
-        carType,
-        ...preferences,
-        musterPoint: preferences.openSeats > 0 ? loc : null,
-      }),
+      body: JSON.stringify({ lat: loc.lat, lng: loc.lng, carType, ...preferences }),
     });
-    if (!res.ok) throw new Error(`API error ${res.status}`);
-    const nodes = (await res.json()).nodes; // [{id, name, lat, lng}]
-    return preferences.openSeats > 0
-      ? [{ id: "muster-point", name: "Your muster point", ...loc }, ...nodes]
-      : nodes;
-  }
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || `API error ${res.status}`);
+    return result;
+  };
+
+  $("has-tent").addEventListener("change", () => {
+    const enabled = $("has-tent").checked;
+    $("tent-count-group").hidden = !enabled;
+    $("tent-person-count").disabled = !enabled;
+  });
 
   $("btn-calc").onclick = async () => {
-    const tentPersonCount = $("tent-person-count").valueAsNumber;
     const openSeats = $("open-seats").valueAsNumber;
+    const tentPersonCount = $("tent-person-count").valueAsNumber;
     if (!Number.isInteger(openSeats) || openSeats < 0) {
       $("open-seats").reportValidity();
       return;
@@ -60,7 +58,6 @@
       $("tent-person-count").reportValidity();
       return;
     }
-
     const preferences = {
       needsShelter: $("needs-shelter").checked,
       hasTent: $("has-tent").checked,
@@ -69,24 +66,54 @@
     };
     setStatus($("route-status"), "Calculating…");
     try {
-      state.nodes = await fetchRoute(state.loc, $("car").value, preferences);
+      const route = await fetchRoute(state.loc, $("car").value, preferences);
+      state.nodes = route.nodes;
       state.idx = 0;
+      state.legs = null;
       renderRoute(true);
-      setStatus($("route-status"), `Route found: ${state.nodes.length} nodes.`);
+      state.legs = await fetchRoadLegs(state.nodes);
+      renderRoute(true);
+      setStatus(
+        $("route-status"),
+        `Planner route from ${route.origin} to ${route.shelter} (${route.plannedArrivalMin} min in ${route.scenario}). This scenario-wide route is not personalized navigation.`
+      );
       startTracking();
     } catch (e) {
       setStatus($("route-status"), `Could not calculate route: ${e.message}`, true);
     }
   };
 
-  $("has-tent").addEventListener("change", () => {
-    const enabled = $("has-tent").checked;
-    const group = $("tent-count-group");
-    const count = $("tent-person-count");
-    group.hidden = !enabled;
-    count.disabled = !enabled;
-    count.required = enabled;
-  });
+  // Road geometry from the Google Routes API (Route.computeRoutes) between the planner's
+  // nodes: leg i runs from node i to node i+1. Returns null on failure.
+  async function fetchRoadLegs(nodes) {
+    if (!state.map || nodes.length < 2 || nodes.length > 27) return null;
+    const pt = (p) => ({ lat: p.lat, lng: p.lng });
+    const num = (v) => (typeof v === "function" ? v() : v);
+    try {
+      const { Route } = await google.maps.importLibrary("routes");
+      const { routes } = await Route.computeRoutes({
+        origin: pt(nodes[0]),
+        destination: pt(nodes[nodes.length - 1]),
+        intermediates: nodes.slice(1, -1).map((n) => ({ location: pt(n) })),
+        travelMode: "DRIVING",
+        fields: ["legs"],
+      });
+      const legs = routes?.[0]?.legs;
+      if (!legs || legs.length !== nodes.length - 1) throw new Error("unexpected leg count");
+      return legs.map((leg) => leg.path.map((p) => ({ lat: num(p.lat), lng: num(p.lng) })));
+    } catch (e) {
+      console.warn("Routes API unavailable; drawing straight lines.", e);
+      return null;
+    }
+  }
+
+  function routePath() {
+    // The line covers only the planner's route; nothing is drawn from the user's own position
+    const straight = state.nodes.slice(state.idx).map((p) => ({ lat: p.lat, lng: p.lng }));
+    if (!state.legs) return straight;
+    const road = state.legs.slice(state.idx).flat();
+    return road.length ? road : straight;
+  }
 
   function renderNodes() {
     const ol = $("nodes");
@@ -119,7 +146,7 @@
     if (state.line) state.line.setMap(null);
     state.nodeMarkers.forEach((m) => m.setMap(null));
     state.nodeMarkers = [];
-    const path = [state.loc, ...state.nodes.slice(state.idx)].map((p) => ({ lat: p.lat, lng: p.lng }));
+    const path = routePath();
     state.line = new google.maps.Polyline({ map: state.map, path, strokeColor: "#0a5eb0", strokeWeight: 5 });
     state.nodeMarkers = state.nodes.map((n, i) => new google.maps.Marker({
       map: state.map,

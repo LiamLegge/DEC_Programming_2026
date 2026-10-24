@@ -1,30 +1,14 @@
-This front end is meant to interface with the general public through a webapp
+The citizen site reads the current scenario plan from the C++ evacuation
+planner. It requests a location from the browser (or accepts a manually
+dropped map pin), finds the nearest planner node, and displays a convoy route
+already assigned from the closest evacuation zone.
 
-Web app would have the following workflow
+The route is part of the scenario-wide plan; vehicle type, tent, and spare-seat
+preferences are not personalized by the current planner. The map requires a
+Google Maps JavaScript API key. Set GOOGLE_MAPS_API_KEY in FrontEnd/Citizen/.env
+or enter a key in the page.
 
-1. User logs onto website
-2. User selects calculate path
-3. App requests user location from browser
-4. user confirms
-5. if wrong user manually drops pin
-6. app returns node sequence to escape (path)
-7. app updates route when a new node in the sequence is reached
-
-Architecture
-1. https frontend
-2. assume api connection exists (promise)
-3. google api for presentation
-
-Inputs:
-1. Location (manual and automatic)
-2. Car type (select from drop down)
-3. Shelter need, tent availability and capacity, and open vehicle seats
-
-Outputs: 
-1. Node sequence
-2. google map route if possible
-
-The route request sends the evacuation preferences along with the location and
-vehicle type. A positive open-seat count also sends the current location as the
-muster point and places it first in the displayed route sequence. Tent capacity
-is required only when the user selects that they have a tent.
+Run from the repository root with `npm start` for the citizen site or
+`npm run start:all` for both sites. The server uses EVAC_BINARY when configured,
+an existing build/evac executable when present, or compiles the planner with
+g++ on startup. The planner reads the root input.txt scenario.

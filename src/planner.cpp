@@ -27,6 +27,7 @@ Planner::Planner(const Scenario& sc, const PlannerOptions& opt) : sc_(sc), opt_(
         if (sc.shelterClosed[i]) closedFrom_[i] = 0;
     usage_.assign(opt.sharedCapacity ? m : 2 * m, {});
     shelterUsed_.assign(n, 0);
+    shelterTentOwners_.assign(n, 0);
 }
 
 // Capacity channel for travelling along `road` starting at `fromNode`.
@@ -87,14 +88,35 @@ long long Planner::peopleFor(const Convoy& c, long long vehicles) {
     return std::llround(static_cast<double>(vehicles) * c.people / c.vehicles);
 }
 
+long long Planner::tentOwnersFor(const Convoy& c, long long people) {
+    if (people >= c.people) return c.tentOwners;
+    if (c.people <= 0) return 0;
+    // Keep each tent with a partial convoy while the remainder retains the other owners.
+    return static_cast<long long>(std::ceil(static_cast<double>(c.tentOwners) * people / c.people - 1e-9));
+}
+
 // How many of this convoy's vehicles the shelter still has room for.
 long long Planner::vehiclesShelterAccepts(int shelter, const Convoy& c) const {
-    long long room = sc_.shelterCapacity[shelter] - shelterUsed_[shelter];
-    if (room <= 0) return 0;
-    if (c.people <= room) return c.vehicles;
-    long long v = static_cast<long long>(std::floor(static_cast<double>(room) * c.vehicles / c.people));
-    while (v > 0 && peopleFor(c, v) > room) --v;
-    return v;
+    const long long room = sc_.shelterCapacity[shelter] +
+                           shelterTentOwners_[shelter] * opt_.tentCapacity -
+                           shelterUsed_[shelter];
+    long long best = 0;
+    for (long long owners = 0; owners <= c.tentOwners; ++owners) {
+        const long long maxPeople = room + owners * opt_.tentCapacity;
+        if (maxPeople < 0) continue;
+        long long vehicles = maxPeople >= c.people
+                                ? c.vehicles
+                                : static_cast<long long>(std::floor(
+                                      (maxPeople + 0.5) * c.vehicles / c.people));
+        vehicles = std::min(vehicles, c.vehicles);
+        while (vehicles > 0 && peopleFor(c, vehicles) > maxPeople) --vehicles;
+        const long long people = peopleFor(c, vehicles);
+        const long long actualOwners = tentOwnersFor(c, people);
+        const long long capacity = sc_.shelterCapacity[shelter] +
+                                   (shelterTentOwners_[shelter] + actualOwners) * opt_.tentCapacity;
+        if (shelterUsed_[shelter] + people <= capacity) best = std::max(best, vehicles);
+    }
+    return best;
 }
 
 // Time-dependent Dijkstra: earliest arrival from the convoy's position at any
@@ -153,6 +175,7 @@ void Planner::commit(size_t idx, const Path& p) {
     Convoy part = c;
     part.vehicles = flow;
     part.people = peopleFor(c, flow);
+    part.tentOwners = tentOwnersFor(c, part.people);
     part.legs.insert(part.legs.end(), p.legs.begin(), p.legs.end());
     part.shelter = p.shelter;
     part.arrival = p.arrival;
@@ -162,10 +185,12 @@ void Planner::commit(size_t idx, const Path& p) {
         usage_[ch][leg.enter] += static_cast<int>(flow);
     }
     shelterUsed_[p.shelter] += part.people;
+    shelterTentOwners_[p.shelter] += part.tentOwners;
     committed_.push_back(part);
 
     c.vehicles -= flow;
     c.people -= part.people;
+    c.tentOwners -= part.tentOwners;
     if (c.vehicles <= 0 || c.people <= 0) pending_.erase(pending_.begin() + idx);
 }
 
@@ -216,6 +241,10 @@ void Planner::applyEvent(const Event& ev, int t, std::vector<std::string>& notes
         c.start = c.ready = t;
         c.people = people;
         c.vehicles = static_cast<long long>(std::ceil(people / sc_.occupancy - 1e-9));
+        const long long previousOwners = tentOwnersTotal_;
+        populationTotal_ += people;
+        tentOwnersTotal_ = static_cast<long long>(std::floor(populationTotal_ * opt_.tentOwnerFraction + 1e-9));
+        c.tentOwners = tentOwnersTotal_ - previousOwners;
         pending_.push_back(c);
         os << people << " additional people must leave " << ev.target;
     }
@@ -244,6 +273,7 @@ long long Planner::releaseFrom(int t) {
         c.ready = std::max(arrivedAt, t);
         c.legs.resize(j);
         shelterUsed_[c.shelter] -= c.people;
+        shelterTentOwners_[c.shelter] -= c.tentOwners;
         c.shelter = c.arrival = -1;
         released += c.vehicles;
         pending_.push_back(c);
@@ -254,11 +284,32 @@ long long Planner::releaseFrom(int t) {
 }
 
 PlanResult Planner::run() {
+    populationTotal_ = 0;
+    for (long long people : sc_.population) populationTotal_ += people;
+    tentOwnersTotal_ = static_cast<long long>(
+        std::floor(populationTotal_ * opt_.tentOwnerFraction + 1e-9));
+    std::vector<long long> ownersByNode(sc_.population.size(), 0);
+    std::vector<std::pair<double, size_t>> remainders;
+    long long assignedOwners = 0;
+    for (size_t i = 0; i < sc_.nodes.size(); ++i) {
+        if (sc_.population[i] <= 0) continue;
+        const double expectedOwners = sc_.population[i] * opt_.tentOwnerFraction;
+        ownersByNode[i] = static_cast<long long>(std::floor(expectedOwners));
+        assignedOwners += ownersByNode[i];
+        remainders.push_back({expectedOwners - ownersByNode[i], i});
+    }
+    std::sort(remainders.begin(), remainders.end(), [](const auto& a, const auto& b) {
+        return a.first == b.first ? a.second < b.second : a.first > b.first;
+    });
+    for (long long left = tentOwnersTotal_ - assignedOwners, i = 0; left > 0; --left, ++i)
+        ++ownersByNode[remainders[static_cast<size_t>(i) % remainders.size()].second];
+
     for (size_t i = 0; i < sc_.nodes.size(); ++i) {
         if (sc_.population[i] <= 0) continue;
         Convoy c;
         c.origin = c.node = static_cast<int>(i);
         c.people = sc_.population[i];
+        c.tentOwners = ownersByNode[i];
         c.vehicles = static_cast<long long>(std::ceil(c.people / sc_.occupancy - 1e-9));
         pending_.push_back(c);
     }
@@ -293,6 +344,7 @@ PlanResult Planner::run() {
     res.committed = committed_;
     res.stranded = pending_;
     res.shelterUsed = shelterUsed_;
+    res.shelterTentOwners = shelterTentOwners_;
     res.events = logs;
     for (const Convoy& c : committed_) res.completionMin = std::max(res.completionMin, c.arrival);
     return res;

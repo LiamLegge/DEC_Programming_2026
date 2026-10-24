@@ -26,6 +26,8 @@ struct PlannerOptions {
     int horizonMin = 7 * 24 * 60; // give up on trips that cannot finish within this
     double bprAlpha = 0.15;
     double bprBeta = 4.0;
+    double tentOwnerFraction = 0.10;
+    int tentCapacity = 4;
 };
 
 // One road traversal by a convoy.
@@ -45,6 +47,7 @@ struct Convoy {
     int ready = 0;            // minute available at `node` while pending
     long long vehicles = 0;
     long long people = 0;
+    long long tentOwners = 0;
     std::vector<Leg> legs;    // legs already travelled / planned
     int shelter = -1;         // destination once committed
     int arrival = -1;         // minute of arrival at the shelter
@@ -60,6 +63,7 @@ struct PlanResult {
     std::vector<Convoy> committed;   // groups with a complete trip to a shelter
     std::vector<Convoy> stranded;    // groups the planner could not place
     std::vector<long long> shelterUsed;
+    std::vector<long long> shelterTentOwners;
     std::vector<EventLog> events;
     int completionMin = 0;           // latest arrival among committed groups
 };
@@ -94,6 +98,7 @@ private:
     int travelTime(int road, int ch, int t) const;
     long long vehiclesShelterAccepts(int shelter, const Convoy& c) const;
     static long long peopleFor(const Convoy& c, long long vehicles);
+    static long long tentOwnersFor(const Convoy& c, long long people);
     bool findPath(const Convoy& c, Path& best) const;
     void commit(size_t pendingIdx, const Path& p);
     void planPending();
@@ -109,4 +114,7 @@ private:
     std::vector<Convoy> pending_;
     std::vector<Convoy> committed_;
     std::vector<long long> shelterUsed_;
+    std::vector<long long> shelterTentOwners_;
+    long long populationTotal_ = 0;
+    long long tentOwnersTotal_ = 0;
 };

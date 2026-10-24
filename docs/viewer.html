@@ -160,6 +160,7 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
         <li>Shelter and road capacities can never be exceeded; closed roads can't be used</li>
         <li>Conditions scale capacity: Normal 100%, Reduced 50%, Hazardous 25%, Closed 0%</li>
         <li>People become vehicles at a fixed occupancy (2.5 in the samples)</li>
+        <li>10% of evacuees own a four-person tent (owner included), adding up to four places at the shelter they reach</li>
         <li>Input is only the organizer's <code>.txt</code>; output is one <code>.txt</code> report</li>
         <li>Report: assignments, roads used, overloads, evacuated, remaining, critical roads, completion time</li>
         <li>Scoring: 35% optimization, 25% dynamic handling, 20% assumptions, 20% presentation and code</li>
@@ -705,7 +706,7 @@ const Engine = (() => {
     constructor(sc, opt) {
       this.sc = sc;
       this.opt = Object.assign({ foresight: false, bpr: false, sharedCapacity: false, horizonMin: 7 * 24 * 60,
-        bprAlpha: 0.15, bprBeta: 4 }, opt);
+        bprAlpha: 0.15, bprBeta: 4, tentOwnerFraction: 0.10, tentCapacity: 4 }, opt);
       const n = sc.nodes.length, m = sc.roads.length;
       this.adj = Array.from({ length: n }, () => []);
       this.sched = sc.roads.map((r) => [[0, r.initialFactor]]);
@@ -713,6 +714,8 @@ const Engine = (() => {
       this.closedFrom = sc.closed.map((c) => (c ? 0 : INF));
       this.usage = Array.from({ length: this.opt.sharedCapacity ? m : 2 * m }, () => []);
       this.shelterUsed = new Array(n).fill(0);
+      this.shelterTentOwners = new Array(n).fill(0);
+      this.populationTotal = 0; this.tentOwnersTotal = 0;
       this.pending = []; this.committed = []; this.trace = [];
     }
     channelOf(road, from) { return this.opt.sharedCapacity ? road : 2 * road + (from === this.sc.roads[road].a ? 0 : 1); }
@@ -745,13 +748,24 @@ const Engine = (() => {
       return Math.round(t0 * (1 + this.opt.bprAlpha * Math.pow(ratio, this.opt.bprBeta)));
     }
     static peopleFor(c, v) { return v >= c.vehicles ? c.people : llround(v * c.people / c.vehicles); }
+    static tentOwnersFor(c, people) {
+      if (people >= c.people) return c.tentOwners;
+      return c.people > 0 ? Math.ceil(c.tentOwners * people / c.people - 1e-9) : 0;
+    }
     vehiclesShelterAccepts(s, c) {
-      const room = this.sc.capacity[s] - this.shelterUsed[s];
-      if (room <= 0) return 0;
-      if (c.people <= room) return c.vehicles;
-      let v = Math.floor(room * c.vehicles / c.people);
-      while (v > 0 && Planner.peopleFor(c, v) > room) v--;
-      return v;
+      const room = this.sc.capacity[s] + this.shelterTentOwners[s] * this.opt.tentCapacity - this.shelterUsed[s];
+      let best = 0;
+      for (let owners = 0; owners <= c.tentOwners; owners++) {
+        const maxPeople = room + owners * this.opt.tentCapacity;
+        if (maxPeople < 0) continue;
+        let vehicles = maxPeople >= c.people ? c.vehicles : Math.floor((maxPeople + 0.5) * c.vehicles / c.people);
+        vehicles = Math.min(vehicles, c.vehicles);
+        while (vehicles > 0 && Planner.peopleFor(c, vehicles) > maxPeople) vehicles--;
+        const people = Planner.peopleFor(c, vehicles), actualOwners = Planner.tentOwnersFor(c, people);
+        const capacity = this.sc.capacity[s] + (this.shelterTentOwners[s] + actualOwners) * this.opt.tentCapacity;
+        if (this.shelterUsed[s] + people <= capacity) best = Math.max(best, vehicles);
+      }
+      return best;
     }
     findPath(c) {
       const n = this.sc.nodes.length, dist = new Array(n).fill(INF), pred = new Array(n);
@@ -789,7 +803,8 @@ const Engine = (() => {
         if (free < flow) { flow = free; limit = `road ${sc.nodes[leg.from]}→${sc.nodes[leg.to]} in minute ${leg.enter} (${free} free slot${free === 1 ? "" : "s"})`; }
       }
       if (flow <= 0) return;
-      const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow), legs: c.legs.concat(p.legs.map((l) => ({ ...l }))),
+      const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow),
+        tentOwners: Planner.tentOwnersFor(c, Planner.peopleFor(c, flow)), legs: c.legs.concat(p.legs.map((l) => ({ ...l }))),
         shelter: p.shelter, arrival: p.arrival };
       for (const leg of p.legs) {
         const u = this.usage[this.channelOf(leg.road, leg.from)];
@@ -797,11 +812,13 @@ const Engine = (() => {
         u[leg.enter] += flow;
       }
       this.shelterUsed[p.shelter] += part.people;
+      this.shelterTentOwners[p.shelter] += part.tentOwners;
       this.committed.push(part);
       this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.shelter, arrival: p.arrival,
-        legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people, limit,
+        legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people,
+        tentOwners: part.tentOwners, limit,
         candidates, waitingGroups: this.pending.length });
-      c.vehicles -= flow; c.people -= part.people;
+      c.vehicles -= flow; c.people -= part.people; c.tentOwners -= part.tentOwners;
       if (c.vehicles <= 0 || c.people <= 0) this.pending.splice(idx, 1);
     }
     planPending() {
@@ -835,7 +852,11 @@ const Engine = (() => {
         const id = sc.nodeId(ev.target, false), people = Math.round(ev.value);
         if (id < 0 || people <= 0) return;
         this.pending.push({ origin: id, node: id, start: t, ready: t, people,
-          vehicles: Math.ceil(people / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+          vehicles: Math.ceil(people / sc.occupancy - 1e-9), tentOwners: 0, legs: [], shelter: -1, arrival: -1 });
+        const previousOwners = this.tentOwnersTotal;
+        this.populationTotal += people;
+        this.tentOwnersTotal = Math.floor(this.populationTotal * this.opt.tentOwnerFraction + 1e-9);
+        this.pending[this.pending.length - 1].tentOwners = this.tentOwnersTotal - previousOwners;
         notes.push(`${people} additional people must leave ${ev.target}`);
       }
     }
@@ -854,6 +875,7 @@ const Engine = (() => {
         c.ready = Math.max(arrivedAt, t);
         c.legs.length = j;
         this.shelterUsed[c.shelter] -= c.people;
+        this.shelterTentOwners[c.shelter] -= c.tentOwners;
         c.shelter = c.arrival = -1;
         released += c.vehicles;
         this.pending.push(c);
@@ -864,9 +886,23 @@ const Engine = (() => {
     }
     run() {
       const sc = this.sc;
+      this.populationTotal = sc.population.reduce((total, p) => total + p, 0);
+      this.tentOwnersTotal = Math.floor(this.populationTotal * this.opt.tentOwnerFraction + 1e-9);
+      const ownersByNode = new Array(sc.population.length).fill(0), remainders = [];
+      let assignedOwners = 0;
+      sc.population.forEach((p, i) => {
+        if (p <= 0) return;
+        const expectedOwners = p * this.opt.tentOwnerFraction;
+        ownersByNode[i] = Math.floor(expectedOwners);
+        assignedOwners += ownersByNode[i];
+        remainders.push({ remainder: expectedOwners - ownersByNode[i], node: i });
+      });
+      remainders.sort((a, b) => b.remainder - a.remainder || a.node - b.node);
+      for (let left = this.tentOwnersTotal - assignedOwners, i = 0; left > 0; left--, i++)
+        ownersByNode[remainders[i % remainders.length].node]++;
       sc.population.forEach((p, i) => {
         if (p > 0) this.pending.push({ origin: i, node: i, start: 0, ready: 0, people: p,
-          vehicles: Math.ceil(p / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+          vehicles: Math.ceil(p / sc.occupancy - 1e-9), tentOwners: ownersByNode[i], legs: [], shelter: -1, arrival: -1 });
       });
       const logs = [], evs = sc.events;
       let e = 0;
@@ -892,7 +928,8 @@ const Engine = (() => {
       }
       let completion = 0;
       for (const c of this.committed) completion = Math.max(completion, c.arrival);
-      return { committed: this.committed, stranded: this.pending, shelterUsed: this.shelterUsed, events: logs, completionMin: completion };
+      return { committed: this.committed, stranded: this.pending, shelterUsed: this.shelterUsed,
+        shelterTentOwners: this.shelterTentOwners, events: logs, completionMin: completion };
     }
   }
 
@@ -976,15 +1013,17 @@ const Engine = (() => {
     const after = analyzeNetwork(sc, sc.roads.map((_, i) => planner.factorAt(i, big)), sc.nodes.map((_, i) => planner.shelterOpenAt(i, big)));
     const plan = {
       source: "browser", scenario: sc.name, occupancy: sc.occupancy, options: { ...planner.opt },
-      nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], population: sc.population[i],
+      nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i],
+        capacity: sc.capacity[i] + res.shelterTentOwners[i] * planner.opt.tentCapacity,
+        baseCapacity: sc.capacity[i], tentOwners: res.shelterTentOwners[i], population: sc.population[i],
         closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i] })),
       roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin,
         schedule: planner.sched[i].map((s) => [...s]) })),
       events: res.events,
       convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
-        people: c.people, arrival: c.arrival, legs: c.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) })),
+        people: c.people, tentOwners: c.tentOwners, arrival: c.arrival, legs: c.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) })),
       stranded: res.stranded.map((c) => ({ node: c.node, origin: c.origin, people: c.people })),
-      shelterUsed: res.shelterUsed, completionMin: res.completionMin,
+      shelterUsed: res.shelterUsed, shelterTentOwners: res.shelterTentOwners, completionMin: res.completionMin,
       lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr, cutRoads: before.cutRoads,
       idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
     };
@@ -1031,7 +1070,8 @@ const Engine = (() => {
     const overloaded = stats.filter((s) => s.over > 0).length;
     let closedViol = 0;
     plan.committed.forEach((c) => c.legs.forEach((l) => { if (planner.factorAt(l.road, l.enter) <= 0) closedViol++; }));
-    const shelterOver = plan.shelterUsed.some((u, i) => u > sc.capacity[i]);
+    const shelterCapacity = sc.capacity.map((capacity, i) => capacity + plan.shelterTentOwners[i] * opt.tentCapacity);
+    const shelterOver = plan.shelterUsed.some((u, i) => u > shelterCapacity[i]);
 
     const L = [];
     L.push(RULE, "DEC 2026 EVACUATION ROUTING REPORT", RULE, `SCENARIO: ${sc.name}`);
@@ -1080,7 +1120,7 @@ const Engine = (() => {
       L.push(`    ${s.name.padEnd(8)}${String(s.vehicles).padStart(6)} veh   peak ${pct(s.peak).padStart(6)} (min ${s.peakStart}-${s.peakStart + 59})`);
     for (let i = 0; i < n; i++) {
       if (!sc.isShelter[i]) continue;
-      L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${sc.capacity[i]}${sc.capacity[i] > 0 ? ` (${pct(plan.shelterUsed[i] / sc.capacity[i])})` : ""}${sc.closed[i] ? " [closed]" : ""}`);
+      L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${shelterCapacity[i]}${shelterCapacity[i] > 0 ? ` (${pct(plan.shelterUsed[i] / shelterCapacity[i])})` : ""}${plan.shelterTentOwners[i] > 0 ? ` including ${plan.shelterTentOwners[i]} tent(s)` : ""}${sc.closed[i] ? " [closed]" : ""}`);
     }
     L.push(`- Shelter capacities respected: ${shelterOver ? "NO" : "Yes"}`, "");
     L.push("CRITICAL / OVERLOADED ROADS:");
@@ -1093,9 +1133,10 @@ const Engine = (() => {
     const cut = (fa) => fa.cutRoads.map((r) => sc.roads[r].id).join(", ") || "none (no flow possible)";
     L.push(`- Network bottleneck at t=0 (min cut): ${cut(before)} -> max ${Math.round(before.maxFlowVehHr)} veh/hr into shelters`);
     if (sc.events.length) L.push(`- Network bottleneck after all events: ${cut(after)} -> max ${Math.round(after.maxFlowVehHr)} veh/hr into shelters`);
+    L.push("- Bottleneck analysis uses listed shelter capacities; tent capacity is included in the evacuation plan only.");
     L.push("", `REMAINING UNEVACUATED: ${remaining} people`);
     let room = 0;
-    for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, sc.capacity[i] - plan.shelterUsed[i]);
+    for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, shelterCapacity[i] - plan.shelterUsed[i]);
     const left = new Map();
     plan.stranded.forEach((c) => left.set(c.node, (left.get(c.node) || 0) + c.people));
     for (const [node, people] of [...left.entries()].sort((a, b) => a[0] - b[0])) {
@@ -1108,12 +1149,13 @@ const Engine = (() => {
     L.push("- Capacity (veh/hr x condition factor) is spread evenly over each hour in 1-minute slots.");
     L.push(`- Travel time is the listed free-flow time${opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load." : "; capacity limits are enforced by holding vehicles until road space is free."}`);
     L.push("- Residents already at an open shelter node shelter in place, up to its capacity.");
-    L.push("- Shelters can be filled to 100% of their listed capacity.");
+    L.push(`- ${Math.round(opt.tentOwnerFraction * 100)}% of evacuees own a ${opt.tentCapacity}-person tent (owner included); each tent adds up to ${opt.tentCapacity} places at the owner's shelter.`);
+    L.push("- Tent owners are counted across the total evacuee population (rounded down), then apportioned by zone.");
     L.push("- Vehicles already on a road when it closes may finish that road.");
     L.push("- A closing shelter keeps the people already inside and those on their final road.", "");
     if (sc.warnings.length) { L.push("INPUT NOTES:"); sc.warnings.forEach((w) => L.push(`- ${w}`)); L.push(""); }
     L.push(RULE);
-    return L.join("\n");
+    return L.join("\n") + "\n";
   }
 
   return { parseScenario, parseCondition, Planner, analyzeNetwork, solve };

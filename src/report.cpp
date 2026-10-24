@@ -92,7 +92,11 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         for (const Leg& leg : c.legs)
             if (in.planner.factorAt(leg.road, leg.enter) <= 0) ++closedViolations;
     bool shelterOver = false;
-    for (int i = 0; i < n; ++i) shelterOver |= plan.shelterUsed[i] > sc.shelterCapacity[i];
+    for (int i = 0; i < n; ++i) {
+        long long capacity = sc.shelterCapacity[i] +
+                             plan.shelterTentOwners[i] * in.opt.tentCapacity;
+        shelterOver |= plan.shelterUsed[i] > capacity;
+    }
 
     // ---------------- Header ----------------
     out << RULE << "\nDEC 2026 EVACUATION ROUTING REPORT\n" << RULE << "\n";
@@ -179,9 +183,13 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     }
     for (int i = 0; i < n; ++i) {
         if (!sc.isShelter[i]) continue;
-        out << "- Shelter " << sc.nodes[i] << " Utilization: " << plan.shelterUsed[i] << " / " << sc.shelterCapacity[i];
-        if (sc.shelterCapacity[i] > 0)
-            out << " (" << pct(static_cast<double>(plan.shelterUsed[i]) / sc.shelterCapacity[i]) << ")";
+        long long capacity = sc.shelterCapacity[i] +
+                             plan.shelterTentOwners[i] * in.opt.tentCapacity;
+        out << "- Shelter " << sc.nodes[i] << " Utilization: " << plan.shelterUsed[i] << " / " << capacity;
+        if (capacity > 0)
+            out << " (" << pct(static_cast<double>(plan.shelterUsed[i]) / capacity) << ")";
+        if (plan.shelterTentOwners[i] > 0)
+            out << " including " << plan.shelterTentOwners[i] << " tent(s)";
         if (sc.shelterClosed[i]) out << " [closed]";
         out << "\n";
     }
@@ -210,6 +218,7 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     if (in.hasEvents)
         out << "- Network bottleneck after all events: " << cutList(in.after) << " -> max "
             << std::lround(in.after.maxFlowVehHr) << " veh/hr into shelters\n";
+    out << "- Bottleneck analysis uses listed shelter capacities; tent capacity is included in the evacuation plan only.\n";
     out << "\n";
 
     // ---------------- Remaining ----------------
@@ -217,7 +226,9 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     long long room = 0;
     for (int i = 0; i < n; ++i)
         if (sc.isShelter[i] && in.planner.shelterOpenAt(i, plan.completionMin))
-            room += std::max(0LL, sc.shelterCapacity[i] - plan.shelterUsed[i]);
+            room += std::max(0LL, sc.shelterCapacity[i] +
+                                      plan.shelterTentOwners[i] * in.opt.tentCapacity -
+                                      plan.shelterUsed[i]);
     std::map<int, long long> left;
     for (const Convoy& c : plan.stranded) left[c.node] += c.people;
     for (const auto& [node, people] : left) {
@@ -242,7 +253,10 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         << (in.opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load.\n"
                        : "; capacity limits are enforced by holding vehicles until road space is free.\n");
     out << "- Residents already at an open shelter node shelter in place, up to its capacity.\n";
-    out << "- Shelters can be filled to 100% of their listed capacity.\n";
+    out << "- " << std::lround(in.opt.tentOwnerFraction * 100) << "% of evacuees own a "
+        << in.opt.tentCapacity << "-person tent (owner included); each tent adds up to "
+        << in.opt.tentCapacity << " places at the owner's shelter.\n";
+    out << "- Tent owners are counted across the total evacuee population (rounded down), then apportioned by zone.\n";
     out << "- Vehicles already on a road when it closes may finish that road.\n";
     out << "- A closing shelter keeps the people already inside and those on their final road.\n";
     out << "\n";
@@ -279,13 +293,18 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     out << "{\n\"source\":\"cpp\",\"scenario\":" << jsonStr(sc.name) << ",\"occupancy\":" << sc.occupancy
         << ",\"options\":{\"foresight\":" << (in.opt.foresight ? "true" : "false")
         << ",\"bpr\":" << (in.opt.bpr ? "true" : "false")
-        << ",\"sharedCapacity\":" << (in.opt.sharedCapacity ? "true" : "false") << "},\n";
+        << ",\"sharedCapacity\":" << (in.opt.sharedCapacity ? "true" : "false")
+        << ",\"tentOwnerFraction\":" << in.opt.tentOwnerFraction
+        << ",\"tentCapacity\":" << in.opt.tentCapacity << "},\n";
 
     out << "\"nodes\":[";
     for (int i = 0; i < n; ++i) {
         int closed = in.planner.shelterClosedFrom(i);
+        long long capacity = sc.shelterCapacity[i] +
+                             plan.shelterTentOwners[i] * in.opt.tentCapacity;
         out << sep(i) << "{\"name\":" << jsonStr(sc.nodes[i]) << ",\"shelter\":" << (sc.isShelter[i] ? "true" : "false")
-            << ",\"capacity\":" << sc.shelterCapacity[i] << ",\"population\":" << sc.population[i]
+            << ",\"capacity\":" << capacity << ",\"baseCapacity\":" << sc.shelterCapacity[i]
+            << ",\"tentOwners\":" << plan.shelterTentOwners[i] << ",\"population\":" << sc.population[i]
             << ",\"closedFrom\":" << (closed > 1000000 ? -1 : closed) << "}";
     }
     out << "],\n\"roads\":[";
@@ -305,7 +324,8 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     for (size_t i = 0; i < plan.committed.size(); ++i) {
         const Convoy& c = plan.committed[i];
         out << sep(i) << "\n{\"origin\":" << c.origin << ",\"start\":" << c.start << ",\"shelter\":" << c.shelter
-            << ",\"vehicles\":" << c.vehicles << ",\"people\":" << c.people << ",\"arrival\":" << c.arrival
+            << ",\"vehicles\":" << c.vehicles << ",\"people\":" << c.people
+            << ",\"tentOwners\":" << c.tentOwners << ",\"arrival\":" << c.arrival
             << ",\"legs\":[";
         for (size_t k = 0; k < c.legs.size(); ++k) {
             const Leg& l = c.legs[k];
@@ -319,6 +339,8 @@ void writeJson(std::ostream& out, const ReportInput& in) {
             << ",\"people\":" << plan.stranded[i].people << "}";
     out << "],\n\"shelterUsed\":[";
     for (int i = 0; i < n; ++i) out << sep(i) << plan.shelterUsed[i];
+    out << "],\n\"shelterTentOwners\":[";
+    for (int i = 0; i < n; ++i) out << sep(i) << plan.shelterTentOwners[i];
     out << "],\n\"completionMin\":" << plan.completionMin << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
         << ",\"maxFlowVehHr\":" << in.before.maxFlowVehHr << ",\"cutRoads\":[";
     for (size_t i = 0; i < in.before.cutRoads.size(); ++i) out << sep(i) << in.before.cutRoads[i];

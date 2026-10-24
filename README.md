@@ -3,6 +3,8 @@
 Reads an organizer scenario `.txt`, plans an evacuation that respects road and
 shelter capacities, reacts to events (road closures/reductions, shelter
 closures, added population), and writes a routing report `.txt`.
+By default, 10% of evacuees own a four-person tent; those tents increase the
+capacity of the shelter their owners reach.
 
 ## Build
 
@@ -65,6 +67,12 @@ arrives soonest; send as many vehicles as the tightest slot on the path and
 the shelter allow; reserve that capacity. Capacity can never be exceeded by
 construction, and the report re-verifies it.
 
+Tent owners are counted as 10% of the cumulative evacuee population, rounded
+down; initial owners are apportioned across zones, and later population events
+receive the corresponding increase. Each owner contributes four shelter places
+at the shelter they reach, with the owner included in those four places. The
+max-flow bottleneck estimate continues to use the listed shelter capacities.
+
 **Events (reactive mode).** At event time T the change is applied, every trip
 leg that hasn't started by T is cancelled, and those vehicles are re-planned
 from wherever they are at T (U-turns included). Vehicles already on a road
@@ -96,6 +104,7 @@ Anything the parser had to guess is listed under **INPUT NOTES** in the report.
 ## Assumptions (also printed in each report)
 
 - Occupancy from the file (2.5 in the samples), rounded up to whole vehicles per zone
+- 10% of evacuees own a four-person tent; each tent adds four places at its owner's shelter
 - Roads are two-way; each direction has the full listed capacity (`--shared-capacity` to change)
 - Residents at a shelter node shelter in place, up to its capacity
 - Shelters can be filled to 100%

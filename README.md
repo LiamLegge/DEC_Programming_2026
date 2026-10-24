@@ -50,7 +50,7 @@ Writes `scenarios/initial_report.txt` (and prints it). Options:
 ## Disaster simulator (plan before it happens)
 
 ```bash
-./evac.exe input.txt --simulate 50
+./evac.exe scenarios/input.txt --simulate 50
 ```
 
 Runs many randomized wildfires, floods and hurricanes on the same network and
@@ -80,7 +80,7 @@ its seed and can be replayed in the viewer.
 ## Risk-aware mode (the greedy planner learns from disasters)
 
 ```bash
-./evac.exe input.txt --risk-aware
+./evac.exe scenarios/input.txt --risk-aware
 ```
 
 The plain planner always takes the earliest arrival. Risk-aware mode learns
@@ -107,7 +107,7 @@ Results with the default 30/15/30 runs per type:
 |---|---|---|---|---|
 | initial | 5, 0, 5 | 188.7 → 179.2 | 142.0 → 141.7 | 149 → 149 min |
 | dynamic | 5, 0, 5 | 471.2 → 462.2 | 138.6 → 138.8 | 161 → 161 min |
-| input.txt (towns) | 20, 0, 0 | 3.0 → 1.9 | 69.6 → 75.6 | 67 → 74 min |
+| town sample (before the population/capacity update) | 20, 0, 0 | 3.0 → 1.9 | 69.6 → 75.6 | 67 → 74 min |
 | stress | rejected | 211.8 → 211.9 | 125.7 → 125.7 | plain kept |
 
 ## Explainer and live viewer
@@ -203,7 +203,7 @@ Everything in Appendix A.1/A.2, plus:
   `EMS_VEHICLES_PER_SHELTER` [2], `EMS_VEHICLE_CAPACITY` [10], `EMS_LOAD_TIME` [5],
   `EMS_STATIONED` (e.g. `D:2`, vans based in a zone). The file's
   `VEHICLE_OCCUPANCY` is noted but replaced by `CAR_OCCUPANCY`.
-- **Town-generator files** (`input.txt` from `getTown.js` on the `datainput`
+- **Town-generator files** (`scenarios/input.txt` from `getTown.js` on the `datainput`
   branch): towns with coordinates, shelter capacity and Evacuation/Safe status,
   plus routes with driving distance, travel time and access type. Evacuation
   towns are population nodes (shelter unused); Safe towns are open shelters.

@@ -206,10 +206,11 @@ footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-to
         <div class="maptools">
           <button id="tLabels" title="Show road names and travel times">Labels</button>
           <button id="tRisk" title="Rings around zones the advisor rates HIGH or MEDIUM">Risk</button>
+          <button id="tWidth" class="on" title="What road thickness shows">Width: speed</button>
           <button id="tLegend">Legend</button>
         </div>
         <div class="legend" id="legend">
-          <div><i style="background:var(--edge)"></i>road (thicker = more capacity)</div>
+          <div id="legendWidth"></div>
           <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>busy in the last hour</div>
           <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed or reduced road</div>
           <div>▶ one-way road</div>
@@ -1947,7 +1948,7 @@ const Engine = (() => {
       nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], tents: res.shelterTents[i],
         population: sc.population[i], closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i],
         ...(Number.isNaN(sc.longitude[i]) || Number.isNaN(sc.latitude[i]) ? {} : { lon: sc.longitude[i], lat: sc.latitude[i] }) })),
-      roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin, oneWay: !!r.oneWay,
+      roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin, distanceKm: r.distanceKm, oneWay: !!r.oneWay,
         schedule: planner.sched[i].map((s) => [...s]) })),
       events: res.events,
       convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
@@ -3153,7 +3154,9 @@ let current = CASES[0];      // case loaded in the playground
 let fileDefaults = {};       // assumption values read from the scenario file
 let plan = null, view = null, pos = [];
 let t = 0, playing = false, lastFrame = 0, selectedStep = -1, stepTimer = null;
-const show = { labels: false, risk: false };
+const show = { labels: false, risk: false, width: "speed" };
+// Road speed in km/h (distance / travel time); null when the file gives no distance.
+const speedOf = (road) => (road.distanceKm > 0 && road.travelMin > 0 ? (road.distanceKm / road.travelMin) * 60 : null);
 
 // ---------- scenario & settings ----------
 const caseText = (c) => FILES[c.base].text + (c.extra ? `\n${c.extra}` : "");
@@ -3276,7 +3279,30 @@ function derive(p) {
   for (const a of p.advice || []) riskOf[a.node] = a.risk;
   const vanTrips = p.emsVehicles.map((_, v) => p.emsTrips.filter((tr) => tr.vehicle === v).sort((a, b) => a.start - b.start));
   return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal: emsAt.reduce((a, b) => a + b, 0),
-    total: totals(p).people, colorOf, riskOf, vanTrips, maxOnRoad: Math.max(1, ...onRoad), maxCap: Math.max(1, ...p.roads.map((r) => r.capacityVehHr)) };
+    total: totals(p).people, colorOf, riskOf, vanTrips, maxOnRoad: Math.max(1, ...onRoad), maxCap: Math.max(1, ...p.roads.map((r) => r.capacityVehHr)), ...speedRange(p) };
+}
+// Speed range for scaling road width. Without distances, rank roads by travel time instead.
+function speedRange(p) {
+  const speeds = p.roads.map(speedOf);
+  if (speeds.every((s) => s !== null)) return { speeds, minSpeed: Math.min(...speeds), maxSpeed: Math.max(...speeds), byTime: false };
+  const inv = p.roads.map((r) => 1 / Math.max(1, r.travelMin));
+  return { speeds: inv, minSpeed: Math.min(...inv), maxSpeed: Math.max(...inv), byTime: true };
+}
+// Road thickness: speed (thin = slow, thick = fast) or capacity.
+function roadWidth(r) {
+  if (show.width === "capacity") return 1.2 + (plan.roads[r].capacityVehHr / view.maxCap) * 4.5;
+  const span = view.maxSpeed - view.minSpeed;
+  return span > 1e-9 ? 1 + ((view.speeds[r] - view.minSpeed) / span) * 6 : 3;
+}
+function updateWidthLegend() {
+  if (!view) return;
+  const swatch = (w) => `<i style="background:var(--edge);height:${w}px;width:22px"></i>`;
+  let text;
+  if (show.width === "capacity") text = `${swatch(2)}low capacity · ${swatch(6)}high (${Math.round(view.maxCap)} veh/h)`;
+  else if (view.byTime) text = `${swatch(1)}slow · ${swatch(7)}fast (by travel time; no distances in this file)`;
+  else text = `${swatch(1)}slow (${Math.round(view.minSpeed)} km/h) · ${swatch(7)}fast (${Math.round(view.maxSpeed)} km/h)`;
+  $("legendWidth").innerHTML = text;
+  $("tWidth").textContent = `Width: ${show.width}`;
 }
 function utilization(c, time) {
   const tt = Math.max(0, Math.min(view.T - 1, Math.floor(time))), lo = Math.max(0, tt - 59);
@@ -3359,7 +3385,7 @@ function draw() {
       const from = side === -1 ? road.b : road.a, u = utilization(view.ch(r, from), t);
       const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.lineWidth = 1.2 + (road.capacityVehHr / view.maxCap) * 3.5;
+      ctx.lineWidth = roadWidth(r);
       ctx.strokeStyle = f <= 0 ? bad : heat(u);
       ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [9, 4] : []);
       ctx.globalAlpha = f <= 0 ? 0.6 : u > 0.001 || f < 1 ? 1 : 0.7;
@@ -3379,7 +3405,8 @@ function draw() {
     }
     if (show.labels || f < 1) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      const label = f <= 0 ? "closed" : f < 1 ? `${Math.round(f * 100)}%` : `${road.id} · ${road.travelMin}m`;
+      const sp = speedOf(road);
+      const label = f <= 0 ? "closed" : f < 1 ? `${Math.round(f * 100)}%` : `${road.id} · ${road.travelMin}m${sp ? ` · ${Math.round(sp)} km/h` : ""}`;
       ctx.font = "10.5px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const w = ctx.measureText(label).width + 8;
       ctx.fillStyle = surface; ctx.globalAlpha = 0.9; ctx.fillRect(mx - w / 2, my - 7, w, 14); ctx.globalAlpha = 1;
@@ -3584,7 +3611,7 @@ function setPlan(p) {
   t = 0; selectedStep = -1; playing = false; $("playBtn").textContent = "▶ Play";
   $("scrub").max = view.endT;
   $("ticks").innerHTML = p.events.filter((e) => e.time > 0).map((e) => `<span style="left:${(e.time / view.endT) * 100}%" title="${esc(e.text)}" data-t="${e.time}">▲</span>`).join("");
-  renderSummaryBar(); fillPanels(); resize(); draw();
+  renderSummaryBar(); fillPanels(); updateWidthLegend(); resize(); draw();
 }
 let riskCache = null, riskBusy = false;
 const riskKey = () => JSON.stringify([$("scenarioText").value, readSettings(), $("optForesight").checked, $("optBpr").checked, simTypes(), +$("simSeed").value, +$("riskLearn").value, +$("riskTune").value, +$("riskTest").value]);
@@ -3784,6 +3811,7 @@ function init() {
   // Map tools
   const tool = (id, key) => { $(id).onclick = () => { show[key] = !show[key]; $(id).classList.toggle("on", show[key]); draw(); }; };
   tool("tLabels", "labels"); tool("tRisk", "risk");
+  $("tWidth").onclick = () => { show.width = show.width === "speed" ? "capacity" : "speed"; updateWidthLegend(); draw(); };
   $("tLegend").onclick = () => { const l = $("legend"); l.classList.toggle("show"); $("tLegend").classList.toggle("on", l.classList.contains("show")); };
   $("playBtn").onclick = () => { if (t >= view.endT) t = 0; playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play"; };
   $("restartBtn").onclick = () => { t = 0; draw(); };
@@ -3853,7 +3881,8 @@ function init() {
       if (best) {
         const road = plan.roads[best.r], f = factorAt(road, t), tm = Math.floor(t);
         const twoWay = view.used[2 * best.r][tm] > 0 && view.used[2 * best.r + 1][tm] > 0;
-        html = `<b>${esc(road.id)}</b>${road.oneWay ? " (one-way)" : ""}<br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}%, ${road.travelMin} min<br>${road.oneWay ? "one-way road: always 100%" : twoWay ? "two-way this minute (50% each way)" : "one-way this minute (100%)"}<br>busiest direction: ${Math.round(Math.max(utilization(2 * best.r, t), utilization(2 * best.r + 1, t)) * 100)}% of capacity`;
+        const sp = speedOf(road);
+        html = `<b>${esc(road.id)}</b>${road.oneWay ? " (one-way)" : ""}<br>${road.travelMin} min${road.distanceKm > 0 ? ` for ${road.distanceKm} km` : ""}${sp ? ` = <b>${Math.round(sp)} km/h</b>` : ""}<br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}%<br>${road.oneWay ? "one-way road: always 100%" : twoWay ? "two-way this minute (50% each way)" : "one-way this minute (100%)"}<br>busiest direction: ${Math.round(Math.max(utilization(2 * best.r, t), utilization(2 * best.r + 1, t)) * 100)}% of capacity`;
       }
     }
     if (!html) { tip.style.display = "none"; return; }

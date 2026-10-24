@@ -478,7 +478,7 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     for (size_t r = 0; r < sc.roads.size(); ++r) {
         const Road& road = sc.roads[r];
         out << sep(r) << "{\"id\":" << jsonStr(road.id) << ",\"a\":" << road.a << ",\"b\":" << road.b
-            << ",\"capacityVehHr\":" << road.capacityVehHr << ",\"travelMin\":" << road.travelMin << ",\"oneWay\":" << (road.oneWay ? "true" : "false") << ",\"schedule\":[";
+            << ",\"capacityVehHr\":" << road.capacityVehHr << ",\"travelMin\":" << road.travelMin << ",\"distanceKm\":" << road.distanceKm << ",\"oneWay\":" << (road.oneWay ? "true" : "false") << ",\"schedule\":[";
         const auto& s = in.planner.schedule(static_cast<int>(r));
         for (size_t k = 0; k < s.size(); ++k) out << sep(k) << "[" << s[k].first << "," << s[k].second << "]";
         out << "]}";

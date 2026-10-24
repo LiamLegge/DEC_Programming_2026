@@ -1,9 +1,11 @@
 const fs = require("node:fs");
+const { randomInt } = require("node:crypto");
 const readline = require("node:readline/promises");
 const { stdin, stdout } = require("node:process");
 
 const OUTPUT_FILE = "nearby_towns.txt";
 const TOWN_LIMIT = 10;
+const MAX_SHELTER_CAPACITY = 2000;
 const SEARCH_RADII_KM = [25, 50, 75, 100, 150];
 const OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
@@ -150,6 +152,33 @@ async function findNearbyTowns(latitude, longitude) {
     return [];
 }
 
+async function getDrivingDistanceMatrix(towns) {
+    const coordinates = towns
+        .map(town => `${town.longitude},${town.latitude}`)
+        .join(";");
+    const url = new URL(`https://router.project-osrm.org/table/v1/driving/${coordinates}`);
+    url.searchParams.set("annotations", "distance");
+
+    const response = await fetch(url, {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+        throw new Error(`Routing service failed: HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (
+        data.code !== "Ok" ||
+        !Array.isArray(data.distances) ||
+        data.distances.length !== towns.length ||
+        data.distances.some(row => !Array.isArray(row) || row.length !== towns.length)
+    ) {
+        throw new Error(`Routing service returned an invalid distance matrix: ${data.message || data.code}`);
+    }
+    return data.distances;
+}
+
 async function main() {
     const { longitude, latitude } = await getCoordinates();
     const towns = await findNearbyTowns(latitude, longitude);
@@ -158,6 +187,11 @@ async function main() {
         throw new Error("No mapped towns or communities were found within 150 km.");
     }
 
+    towns.forEach(town => {
+        town.shelterCapacity = randomInt(MAX_SHELTER_CAPACITY + 1);
+    });
+
+    const drivingDistances = await getDrivingDistanceMatrix(towns);
     const lines = [
         `Nearby towns and communities for input longitude ${longitude}, latitude ${latitude}:`,
         "Source: OpenStreetMap contributors (openstreetmap.org)",
@@ -169,10 +203,35 @@ async function main() {
             `${index + 1}. ${town.name} (${town.placeType})`,
             `   Longitude: ${town.longitude}`,
             `   Latitude: ${town.latitude}`,
-            `   Straight-line distance: ${town.distance.toFixed(1)} km`,
+            `   Shelter capacity: ${town.shelterCapacity} people`,
             ""
         );
     });
+
+    lines.push(
+        "Pairwise distances between towns:",
+        "Driving distances use the OSRM driving route and OpenStreetMap road data.",
+        ""
+    );
+
+    for (let i = 0; i < towns.length; i++) {
+        for (let j = i + 1; j < towns.length; j++) {
+            const roadDistanceMeters = drivingDistances[i][j];
+            lines.push(
+                `${towns[i].name} to ${towns[j].name}`,
+                `   Straight-line: ${distanceKm(
+                    towns[i].latitude,
+                    towns[i].longitude,
+                    towns[j].latitude,
+                    towns[j].longitude
+                ).toFixed(1)} km`,
+                `   Driving route: ${roadDistanceMeters == null
+                    ? "No driving route found"
+                    : `${Math.round(roadDistanceMeters).toLocaleString("en-CA")} m (${(roadDistanceMeters / 1000).toFixed(2)} km)`}`,
+                ""
+            );
+        }
+    }
 
     if (towns.length < TOWN_LIMIT) {
         lines.push(`Only ${towns.length} mapped communities were found within 150 km.`);

@@ -1,53 +1,236 @@
-Nearby towns and communities for input longitude -64.5188, latitude 44.3786:
+Nearby towns and communities for input longitude -64.51882, latitude 44.37856:
 Source: OpenStreetMap contributors (openstreetmap.org)
 
 1. Bridgewater (town)
    Longitude: -64.5193946
    Latitude: 44.3774134
-   Straight-line distance: 0.1 km
+   Shelter capacity: 690 people
 
 2. Huckleberry Point (locality)
    Longitude: -64.4950619
    Latitude: 44.3697465
-   Straight-line distance: 2.1 km
+   Shelter capacity: 1921 people
 
 3. High Head (locality)
    Longitude: -64.4926524
    Latitude: 44.3681005
-   Straight-line distance: 2.4 km
+   Shelter capacity: 1195 people
 
 4. Marsh Point (locality)
    Longitude: -64.4864292
    Latitude: 44.3682499
-   Straight-line distance: 2.8 km
+   Shelter capacity: 1197 people
 
 5. Cookville (village)
    Longitude: -64.5364382
    Latitude: 44.4006749
-   Straight-line distance: 2.8 km
+   Shelter capacity: 1603 people
 
 6. Wileville (village)
    Longitude: -64.5549776
    Latitude: 44.3717233
-   Straight-line distance: 3.0 km
+   Shelter capacity: 1029 people
 
 7. Oak Hill (village)
    Longitude: -64.488891
    Latitude: 44.3984156
-   Straight-line distance: 3.2 km
+   Shelter capacity: 511 people
 
 8. Weagle Point (locality)
    Longitude: -64.4775502
    Latitude: 44.369146
-   Straight-line distance: 3.4 km
+   Shelter capacity: 1881 people
 
 9. Dayspring (village)
    Longitude: -64.4718806
    Latitude: 44.3783816
-   Straight-line distance: 3.7 km
+   Shelter capacity: 1981 people
 
 10. Hebbville (village)
    Longitude: -64.5453646
    Latitude: 44.3459493
-   Straight-line distance: 4.2 km
+   Shelter capacity: 915 people
+
+Pairwise distances between towns:
+Driving distances use the OSRM driving route and OpenStreetMap road data.
+
+Bridgewater to Huckleberry Point
+   Straight-line: 2.1 km
+   Driving route: 2,699 m (2.70 km)
+
+Bridgewater to High Head
+   Straight-line: 2.4 km
+   Driving route: 2,817 m (2.82 km)
+
+Bridgewater to Marsh Point
+   Straight-line: 2.8 km
+   Driving route: 3,415 m (3.42 km)
+
+Bridgewater to Cookville
+   Straight-line: 2.9 km
+   Driving route: 3,814 m (3.81 km)
+
+Bridgewater to Wileville
+   Straight-line: 2.9 km
+   Driving route: 3,447 m (3.45 km)
+
+Bridgewater to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 4,168 m (4.17 km)
+
+Bridgewater to Weagle Point
+   Straight-line: 3.5 km
+   Driving route: 4,348 m (4.35 km)
+
+Bridgewater to Dayspring
+   Straight-line: 3.8 km
+   Driving route: 6,135 m (6.13 km)
+
+Bridgewater to Hebbville
+   Straight-line: 4.1 km
+   Driving route: 5,138 m (5.14 km)
+
+Huckleberry Point to High Head
+   Straight-line: 0.3 km
+   Driving route: 4,758 m (4.76 km)
+
+Huckleberry Point to Marsh Point
+   Straight-line: 0.7 km
+   Driving route: 716 m (0.72 km)
+
+Huckleberry Point to Cookville
+   Straight-line: 4.8 km
+   Driving route: 5,381 m (5.38 km)
+
+Huckleberry Point to Wileville
+   Straight-line: 4.8 km
+   Driving route: 5,753 m (5.75 km)
+
+Huckleberry Point to Oak Hill
+   Straight-line: 3.2 km
+   Driving route: 5,734 m (5.73 km)
+
+Huckleberry Point to Weagle Point
+   Straight-line: 1.4 km
+   Driving route: 6,289 m (6.29 km)
+
+Huckleberry Point to Dayspring
+   Straight-line: 2.1 km
+   Driving route: 3,436 m (3.44 km)
+
+Huckleberry Point to Hebbville
+   Straight-line: 4.8 km
+   Driving route: 7,307 m (7.31 km)
+
+High Head to Marsh Point
+   Straight-line: 0.5 km
+   Driving route: 5,474 m (5.47 km)
+
+High Head to Cookville
+   Straight-line: 5.0 km
+   Driving route: 6,154 m (6.15 km)
+
+High Head to Wileville
+   Straight-line: 5.0 km
+   Driving route: 5,992 m (5.99 km)
+
+High Head to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 6,508 m (6.51 km)
+
+High Head to Weagle Point
+   Straight-line: 1.2 km
+   Driving route: 1,531 m (1.53 km)
+
+High Head to Dayspring
+   Straight-line: 2.0 km
+   Driving route: 8,194 m (8.19 km)
+
+High Head to Hebbville
+   Straight-line: 4.9 km
+   Driving route: 7,005 m (7.01 km)
+
+Marsh Point to Cookville
+   Straight-line: 5.4 km
+   Driving route: 6,097 m (6.10 km)
+
+Marsh Point to Wileville
+   Straight-line: 5.5 km
+   Driving route: 6,469 m (6.47 km)
+
+Marsh Point to Oak Hill
+   Straight-line: 3.4 km
+   Driving route: 6,451 m (6.45 km)
+
+Marsh Point to Weagle Point
+   Straight-line: 0.7 km
+   Driving route: 7,006 m (7.01 km)
+
+Marsh Point to Dayspring
+   Straight-line: 1.6 km
+   Driving route: 3,261 m (3.26 km)
+
+Marsh Point to Hebbville
+   Straight-line: 5.3 km
+   Driving route: 8,023 m (8.02 km)
+
+Cookville to Wileville
+   Straight-line: 3.5 km
+   Driving route: 5,024 m (5.02 km)
+
+Cookville to Oak Hill
+   Straight-line: 3.8 km
+   Driving route: 5,541 m (5.54 km)
+
+Cookville to Weagle Point
+   Straight-line: 5.8 km
+   Driving route: 7,713 m (7.71 km)
+
+Cookville to Dayspring
+   Straight-line: 5.7 km
+   Driving route: 8,999 m (9.00 km)
+
+Cookville to Hebbville
+   Straight-line: 6.1 km
+   Driving route: 8,730 m (8.73 km)
+
+Wileville to Oak Hill
+   Straight-line: 6.0 km
+   Driving route: 6,747 m (6.75 km)
+
+Wileville to Weagle Point
+   Straight-line: 6.2 km
+   Driving route: 7,740 m (7.74 km)
+
+Wileville to Dayspring
+   Straight-line: 6.6 km
+   Driving route: 9,165 m (9.17 km)
+
+Wileville to Hebbville
+   Straight-line: 3.0 km
+   Driving route: 4,959 m (4.96 km)
+
+Oak Hill to Weagle Point
+   Straight-line: 3.4 km
+   Driving route: 8,057 m (8.06 km)
+
+Oak Hill to Dayspring
+   Straight-line: 2.6 km
+   Driving route: 4,775 m (4.77 km)
+
+Oak Hill to Hebbville
+   Straight-line: 7.4 km
+   Driving route: 9,075 m (9.07 km)
+
+Weagle Point to Dayspring
+   Straight-line: 1.1 km
+   Driving route: 9,725 m (9.73 km)
+
+Weagle Point to Hebbville
+   Straight-line: 6.0 km
+   Driving route: 8,536 m (8.54 km)
+
+Dayspring to Hebbville
+   Straight-line: 6.9 km
+   Driving route: 10,743 m (10.74 km)
 

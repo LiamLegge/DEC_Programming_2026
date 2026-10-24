@@ -17,6 +17,7 @@
 
 namespace {
 
+// Small text-normalization helpers used by both supported input formats.
 std::string trim(const std::string& s) {
     size_t b = s.find_first_not_of(" \t\r\n");
     if (b == std::string::npos) return "";
@@ -51,6 +52,7 @@ bool toDouble(const std::string& s, double& out) {
 }
 
 // Strips decorations organizers have used on zone names, e.g. "ADDED_ZONE_G" -> "G".
+// Matching is case-insensitive, but the node name's original case is preserved.
 std::string cleanZoneName(const std::string& raw) {
     std::string name = trim(raw);
     for (const std::string prefix : {"ADDED_ZONE_", "NEW_ZONE_", "ZONE_", "ADDED_"}) {
@@ -70,6 +72,7 @@ bool splitKeyValue(const std::string& line, std::string& key, std::string& value
     return true;
 }
 
+// Recognizes keys that terminate a wrapped value list instead of continuing it.
 bool isKnownKey(const std::string& key) {
     static const std::vector<std::string> keys = {
         "NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS", "POPULATION",
@@ -104,6 +107,8 @@ bool resolveRoadEnds(Scenario& sc, const std::string& id, int& a, int& b) {
 // Reads "A:1200, B:1500" style lists into name/number pairs.
 std::vector<std::pair<std::string, double>> parsePairs(Scenario& sc, const std::string& key,
                                                        const std::string& value) {
+    // Invalid entries are recorded and skipped so one malformed pair does not
+    // discard the other valid pairs on the same line.
     std::vector<std::pair<std::string, double>> out;
     for (const std::string& item : split(value, ',')) {
         size_t colon = item.find(':');
@@ -119,6 +124,8 @@ std::vector<std::pair<std::string, double>> parsePairs(Scenario& sc, const std::
 
 // Tries to read an event out of a "# - ..." comment line or an EVENTS: row.
 bool parseEventText(const std::string& text, int time, Event& ev) {
+    // Try event forms in order: road condition, shelter closure, then added
+    // population. `time` is supplied by the surrounding comment/section.
     std::string u = upper(text);
     std::smatch m;
     ev.time = time;
@@ -183,6 +190,8 @@ double accessTypeCapacity(const std::string& type) {
 }
 
 bool isGeneratorFormat(const std::vector<std::string>& lines) {
+    // A numbered town heading or pairwise-distance section distinguishes the
+    // town report from the key/value scenario format.
     static const std::regex townRe(R"(^\d+\.\s+.+\([A-Za-z ]+\)\s*$)");
     for (const std::string& l : lines)
         if (l.rfind("Pairwise distances between towns", 0) == 0 || std::regex_match(l, townRe)) return true;
@@ -208,6 +217,8 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
     std::string accessType;
     bool roadHasCapacity = false;
     int assumedCapacity = 0;
+    // The current road's access type/capacity appears after its pair heading;
+    // finalize it when the next heading begins or the file ends.
     auto finishRoad = [&]() {
         if (roadIdx >= 0 && !roadHasCapacity) {
             sc.roads[roadIdx].capacityVehHr = accessTypeCapacity(accessType);
@@ -218,6 +229,8 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
         roadHasCapacity = false;
     };
 
+    // The report alternates numbered town records with pairwise road records.
+    // `town` and `roadIdx` indicate which kind of record subsequent fields belong to.
     for (const std::string& line : lines) {
         if (line.empty()) continue;
         std::smatch m;
@@ -285,6 +298,9 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
     }
     finishRoad();
 
+    // Status determines whether a town contributes evacuation demand or
+    // accepts evacuees. Older generated inputs may omit population, so their
+    // listed capacity is used as a clearly reported placeholder.
     int placeholders = 0;
     for (auto& [id, tw] : towns) {
         if (tw.evacuate) {
@@ -320,7 +336,8 @@ bool parseCondition(const std::string& text, double& factor, std::string& label)
     } else if (hasPct) { factor = pct; label = "Custom"; }
     else return false;
 
-    // An explicit percentage overrides the default for the named condition.
+    // An explicit percentage overrides the default for the named condition
+    // (for example, "Reduced (30%)" uses 0.30 rather than 0.50).
     if (hasPct) factor = pct;
     if (hasPct || label == "Custom") {
         std::ostringstream os;
@@ -342,6 +359,8 @@ Scenario parseScenario(const std::string& path) {
     std::vector<std::string> lines;
     for (std::string line; std::getline(in, line);) lines.push_back(trim(line));
 
+    // Dispatch to the specialized reader before trying the organizer's
+    // key/value grammar; the two formats describe the same model differently.
     if (isGeneratorFormat(lines)) {
         parseGeneratorFormat(sc, lines);
         if (sc.roads.empty()) throw std::runtime_error("No routes found in " + path);
@@ -355,6 +374,8 @@ Scenario parseScenario(const std::string& path) {
     std::vector<std::pair<std::string, double>> pendingPops, pendingCaps, pendingStation;
     std::vector<std::string> pendingClosed;
 
+    // Parse the legacy scenario format. Deferred lists are applied after roads
+    // and locations are known so their order in the file does not matter.
     for (size_t i = 0; i < lines.size(); ++i) {
         std::string line = lines[i];
         if (line.empty() || line.find_first_not_of("=-") == std::string::npos) continue;
@@ -497,7 +518,8 @@ Scenario parseScenario(const std::string& path) {
         }
     }
 
-    // Apply attribute lists now that every location is known.
+    // Apply attribute lists now that every location is known. This also lets a
+    // population or shelter entry add a node omitted from LOCATIONS.
     for (auto& [n, cap] : pendingCaps) {
         int id = sc.nodeId(n, true);
         sc.isShelter[id] = true;
@@ -525,6 +547,8 @@ Scenario parseScenario(const std::string& path) {
     }
 
     if (sc.roads.empty()) throw std::runtime_error("No roads found in " + path);
+    // Explain when the file's occupancy is informational and the team-level
+    // car occupancy assumption is what the simulation actually uses.
     if (sc.fileOccupancy > 0 && !carOccupancySet && std::fabs(sc.fileOccupancy - sc.occupancy) > 1e-9) {
         std::ostringstream os;
         os << "VEHICLE_OCCUPANCY " << sc.fileOccupancy << " replaced by the team assumption of " << sc.occupancy

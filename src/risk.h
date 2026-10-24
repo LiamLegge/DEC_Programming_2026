@@ -18,6 +18,8 @@
 #include "planner.h"
 
 struct RiskModel {
+    // Learned probabilities/scores indexed by road or node, then tuned costs
+    // in minutes that the route search applies to those risks.
     std::vector<double> roadClose;    // per road: share of learning runs in which it closed
     std::vector<double> shelterLoss;  // per node: share of runs in which the shelter was lost
     std::vector<double> zoneVuln;     // per node: vulnerability score 0..1 (worst disaster type)
@@ -39,6 +41,6 @@ struct RiskOptions {
 };
 
 // Learns probabilities, tunes the weights, evaluates on held-out disasters and
-// writes the risk-aware report. Returns the tuned model (weights may be all
-// zero if nothing beat the plain planner).
+// writes the risk-aware report. Returns active weights only if held-out results
+// improve the objective; otherwise returns an inactive (zero-weight) model.
 RiskModel trainRiskAware(const Scenario& base, const PlannerOptions& opt, const RiskOptions& ro, std::ostream& report);

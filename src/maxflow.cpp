@@ -9,6 +9,8 @@
 
 namespace {
 
+// Residual-network implementation of Dinic's algorithm. Each forward arc is
+// immediately followed by its zero-capacity reverse arc, so id ^ 1 finds it.
 struct Dinic {
     struct Arc { int to; double cap; int road; };
     std::vector<Arc> arcs;
@@ -18,6 +20,7 @@ struct Dinic {
     explicit Dinic(int n) : g(n), level(n), it(n) {}
 
     void addArc(int u, int v, double cap, int road) {
+        // Store the road id only on the forward arc for later min-cut reporting.
         g[u].push_back(static_cast<int>(arcs.size()));
         arcs.push_back({v, cap, road});
         g[v].push_back(static_cast<int>(arcs.size()));
@@ -25,6 +28,7 @@ struct Dinic {
     }
 
     bool bfs(int s, int t) {
+        // Build a level graph containing only residual arcs with positive capacity.
         std::fill(level.begin(), level.end(), -1);
         std::queue<int> q;
         level[s] = 0;
@@ -42,6 +46,7 @@ struct Dinic {
     }
 
     double dfs(int u, int t, double f) {
+        // Push one blocking-flow path while respecting the BFS level ordering.
         if (u == t) return f;
         for (int& i = it[u]; i < static_cast<int>(g[u].size()); ++i) {
             Arc& a = arcs[g[u][i]];
@@ -88,6 +93,9 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
         }
     }
 
+    // Super-source and sink turn multiple origins/destinations into one
+    // max-flow problem. Road arcs are directed both ways because roads are
+    // physically two-way; the planner separately enforces minute-slot sharing.
     Dinic d(n + 2);
     for (size_t r = 0; r < sc.roads.size(); ++r) {
         double cap = sc.roads[r].capacityVehHr * roadFactor[r];
@@ -101,7 +109,8 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
     }
     fa.maxFlowVehHr = d.maxFlow(S, T);
 
-    // Min cut: road arcs leaving the set still reachable from the source.
+    // The residual-reachable set is the source side of a minimum cut. Report
+    // original road arcs that cross from that set to its complement.
     std::vector<bool> seen(n + 2, false);
     std::queue<int> q;
     seen[S] = true;
@@ -154,6 +163,8 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
                 }
             }
         }
+        // `drop` is a legal destination, `base` can dispatch a van, and
+        // `anyShelter` is used for the aggregate fleet-work estimate.
         int drop = INT_MAX, base = INT_MAX, anyShelter = INT_MAX;
         for (int s = 0; s < n; ++s) {
             if (dist[s] == INT_MAX) continue;
@@ -202,6 +213,8 @@ double zoneExitFlow(const Scenario& sc, const std::vector<double>& roadFactor, c
         d.addArc(sc.roads[r].a, sc.roads[r].b, cap, static_cast<int>(r));
         d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
     }
+    // The zone itself is the source; every other reachable open shelter is a
+    // destination. Unit road capacities make the flow count independent exits.
     for (int i = 0; i < n; ++i)
         if (i != zone && sc.isShelter[i] && shelterOpen[i] && sc.shelterCapacity[i] > 0) d.addArc(i, T, 1e12, -1);
     return d.maxFlow(zone, T);

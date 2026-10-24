@@ -25,6 +25,7 @@
 namespace {
 
 void usage() {
+    // Keep CLI help in one place so invalid arguments and --help agree.
     std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]\n"
                  "            [--simulate N [--seed S] [--types wildfire,flood,hurricane]]\n"
                  "  --simulate N       also run N randomized disasters of each type and write\n"
@@ -51,6 +52,7 @@ int main(int argc, char** argv) {
     SimOptions sim;
     bool simulate = false, riskAware = false;
     RiskOptions riskOpts;
+    // Parse switches and retain the first positional argument as the scenario.
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-o" && i + 1 < argc) outputPath = argv[++i];
@@ -77,6 +79,7 @@ int main(int argc, char** argv) {
         else { usage(); return 1; }
     }
     if (inputPath.empty()) { usage(); return 1; }
+    // Derive sibling output paths from the input name, preserving dots in folders.
     size_t dot = inputPath.find_last_of('.');
     size_t slash = inputPath.find_last_of("/\\");
     bool hasExt = dot != std::string::npos && (slash == std::string::npos || dot > slash);
@@ -86,7 +89,8 @@ int main(int argc, char** argv) {
     try {
         Scenario sc = parseScenario(inputPath);
 
-        // Risk-aware mode: learn and tune on simulated disasters before planning.
+        // Optional learning is done before the scenario plan; only weights that
+        // generalize to held-out disasters are passed to the planner.
         RiskModel riskModel;
         if (riskAware) {
             riskOpts.seed = sim.seed;
@@ -104,7 +108,8 @@ int main(int argc, char** argv) {
         Planner planner(sc, opt);
         PlanResult plan = planner.run();
 
-        // Bottleneck analysis of the network at t = 0 and after every event.
+        // Compare a static view of the network before any event and after all
+        // scheduled events; these bounds supplement rather than replace the plan.
         std::vector<double> factor0, factorEnd;
         std::vector<bool> open0, openEnd;
         for (const Road& r : sc.roads) factor0.push_back(r.initialFactor);
@@ -118,6 +123,7 @@ int main(int argc, char** argv) {
         FlowAnalysis before = analyzeNetwork(sc, factor0, open0);
         FlowAnalysis after = analyzeNetwork(sc, factorEnd, openEnd);
 
+        // Derive preventative actions from the completed plan and its bottlenecks.
         std::vector<ZoneAdvice> advice = adviseZones(sc, opt, planner, plan);
 
         ReportInput in{sc, opt, planner, plan, before, after, !sc.events.empty(), advice};
@@ -136,6 +142,8 @@ int main(int argc, char** argv) {
             std::cout << "Plan JSON written to " << jsonPath << "\n";
         }
 
+        // This report replaces the scenario's events with independent random
+        // disaster events, leaving the ordinary evacuation report unchanged.
         if (simulate) {
             std::ostringstream sim_report;
             PlannerOptions simOpt = opt;

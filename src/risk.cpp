@@ -14,6 +14,8 @@ namespace {
 
 const char* RULE = "==================================================";
 
+// Formatting helpers keep numeric output consistent across all sections of the
+// learned-risk report.
 std::string fixed1(double x) {
     std::ostringstream os;
     os << std::fixed << std::setprecision(1) << x;
@@ -46,6 +48,7 @@ long long strandedOf(const PlanResult& r) {
 }
 
 struct Outcome {
+    // Aggregate result for one disaster type over a batch of independent runs.
     std::vector<int> completions;
     long long stranded = 0;
     int strandedRuns = 0;
@@ -65,6 +68,7 @@ int p90(std::vector<int> v) {
 }
 
 // Plans `runs` disasters of every type (seeds from `seed`) with these options.
+// A fresh copy of the base scenario prevents event changes leaking between runs.
 std::vector<Outcome> evaluate(const Scenario& base, const PlannerOptions& opt, const RiskOptions& ro, uint32_t seed,
                               int runs) {
     std::vector<Outcome> out(ro.types.size());
@@ -111,6 +115,8 @@ RiskModel trainRiskAware(const Scenario& input, const PlannerOptions& plainIn, c
     const int T = static_cast<int>(ro.types.size());
     const uint32_t learnSeed = ro.seed + 101, tuneSeed = ro.seed + 202;
 
+    // Risk learning and validation use generated disasters, so discard the
+    // scenario's own event list for these three experiment phases.
     // ---- 1. Learn: closure / loss probabilities and zone vulnerability ----
     RiskModel model;
     model.roadClose.assign(m, 0);
@@ -147,6 +153,8 @@ RiskModel trainRiskAware(const Scenario& input, const PlannerOptions& plainIn, c
     for (double& v : model.shelterLoss) v /= std::max(1, model.learnedRuns);
 
     // ---- 2. Tune the weights on separate training seeds ----
+    // Coordinate search changes one preference weight at a time. It is small
+    // and deterministic, and avoids a combinatorial search over all triples.
     std::vector<std::string> tuneLog;
     auto score = [&](const RiskModel& cand) {
         PlannerOptions o = plain;
@@ -176,6 +184,8 @@ RiskModel trainRiskAware(const Scenario& input, const PlannerOptions& plainIn, c
     }
 
     // ---- 3. Held-out test, and the plain scenario as given ----
+    // Compare both planners on identical seeds so the effect of weights is
+    // isolated from random variation.
     PlannerOptions riskOpt = plain;
     riskOpt.risk = best.active() ? &best : nullptr;
     std::vector<Outcome> testPlain = evaluate(base, plain, ro, ro.seed, ro.testRuns);
@@ -185,6 +195,8 @@ RiskModel trainRiskAware(const Scenario& input, const PlannerOptions& plainIn, c
     PlanResult r0 = p0.run(), r1 = p1.run();
 
     // ---- Report ----
+    // Include learned signals, tuning history, held-out results, and the
+    // trade-off on the actual scenario so users can audit the recommendation.
     out << RULE << "\nDEC 2026 RISK-AWARE PLANNING REPORT\n" << RULE << "\n";
     out << "SCENARIO: " << base.name << "\n";
     out << "LEARN: " << ro.learnRuns << " runs per type (seed " << learnSeed << ") to estimate road, shelter and zone risk\n";
@@ -259,7 +271,7 @@ RiskModel trainRiskAware(const Scenario& input, const PlannerOptions& plainIn, c
             << " -> " << fixed2(jRisk) << "); keep the plain planner.\n";
     out << RULE << "\n";
 
-    // Only hand back weights that generalised.
+    // Never activate a model that only improved its tuning sample.
     if (!(jRisk < jPlain - 1e-9)) best.routeWeight = best.shelterWeight = best.emsWeight = 0;
     return best;
 }

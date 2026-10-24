@@ -8,7 +8,7 @@
 #include "model.h"
 #include "planner.h"
 
-// Everything the report needs, gathered after planning.
+// Everything the text and JSON reports need, gathered after planning.
 struct ReportInput {
     const Scenario& sc;
     const PlannerOptions& opt;
@@ -20,7 +20,9 @@ struct ReportInput {
     const std::vector<ZoneAdvice>& advice;  // preventative measures, riskiest zone first
 };
 
+// Writes the human-readable summary, assignments, capacity checks and advice.
 void writeReport(std::ostream& out, const ReportInput& in);
 
-// Writes the same plan as JSON, for the animated viewer (docs/viewer.html).
+// Writes machine-readable plan data for replay by the animated viewer
+// (docs/viewer.html); this is not a replacement for the text report.
 void writeJson(std::ostream& out, const ReportInput& in);

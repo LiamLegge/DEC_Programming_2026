@@ -121,6 +121,10 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
 .act h3 { margin: 4px 0 6px; font-size: clamp(16px, 1.4vw, 20px); }
 .act p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .act.long { border-left-color: var(--muted); }
+.livelegend { width: 100%; max-width: 1400px; margin: 0 0 10px; }
+.closing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(1100px, 100%); margin-top: 4vh; }
+.closing .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; text-align: center; }
+.closing .stat b { color: var(--coord); }
 .clockbar { display: flex; gap: 18px; align-items: center; width: 100%; max-width: 1400px; margin-bottom: 10px; font-size: 14px; }
 #lClock { font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 92px; }
 #lEvent { color: var(--hazard); flex: 1; }
@@ -310,6 +314,14 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
       <h2 class="title">Same disaster, three planners</h2>
     </div>
     <div class="clockbar"><span id="lClock">min 0</span><span id="lEvent"></span><button id="lReplay">Replay</button></div>
+    <div class="legend livelegend">
+      <span><i style="background:#2dd4bf"></i>Car group (bigger = more cars)</span>
+      <span><i style="background:#f8fafc;border-radius:2px"></i>EMS van, loaded</span>
+      <span><i style="border:2px solid #f8fafc;background:none;border-radius:2px"></i>EMS van, empty</span>
+      <span><i style="background:#f59e0b"></i>Zone (shrinks as people leave)</span>
+      <span><i style="background:#ef4444;border-radius:2px"></i>Road closed</span>
+      <span><i style="background:#f97316;border-radius:2px"></i>Hazardous</span>
+    </div>
     <div class="panels" id="lPanels"></div>
   </section>
 
@@ -387,6 +399,16 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
       <div class="ag"><h4>Communications</h4><ul>
         <li>Satellite texts are assumed to arrive instantly and be read. Real delivery delays and people without phones are not modelled.</li>
       </ul></div>
+    </div>
+  </section>
+
+  <!-- 14. Closing -->
+  <section class="slide" data-name="closing">
+    <div class="reveal" style="display:flex;flex-direction:column;align-items:center;width:100%">
+      <div class="kicker">In summary</div>
+      <h1 style="max-width:22ch">Connectivity was never the problem. <em>Coordination</em> is the multiplier.</h1>
+      <div class="closing" id="cStats"></div>
+      <p class="lede" style="margin-top:4vh">Every phone a sensor. Every seat counts. Every plan tested before the disaster.</p>
     </div>
   </section>
 </div>
@@ -843,7 +865,16 @@ function showSummary() {
     <span class="small">"Perfect information" is the same greedy planner, with research, told every event at minute 0. It is a reference point, not a proven optimum, so research occasionally beats it.</span></p>`;
 }
 
-const SHOW = { research: showResearch, risk: showRisk, actions: showActions, live: showLive, summary: showSummary };
+// ---------- slide 14: closing ----------
+function showClosing() {
+  const a = testMeans();
+  document.getElementById("cStats").innerHTML =
+    `<div class="stat"><b>58%</b><span>fewer cars on the road when riders share seats</span></div>` +
+    `<div class="stat"><b>0</b><span>left behind on a normal day: everyone without a car gets a pickup</span></div>` +
+    `<div class="stat"><b>${Math.round(100 * (1 - a.research[0] / a.plain[0]))}%</b><span>fewer people stranded in ${a.n} disasters research never saw</span></div>`;
+}
+
+const SHOW = { research: showResearch, risk: showRisk, actions: showActions, live: showLive, summary: showSummary, closing: showClosing };
 
 // ---------- navigation ----------
 const slides = [...document.querySelectorAll(".slide")];

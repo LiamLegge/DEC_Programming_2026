@@ -1,1 +1,1 @@
-This is to start the DEC Programming competition of 2027
+This is to start the DEC Programming competition of 2026

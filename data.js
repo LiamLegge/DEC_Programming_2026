@@ -18,7 +18,7 @@ function loadData() {
     const longitude = remainder.match(/Longitude:\s*(-?\d+(?:\.\d+)?)/);
     const latitude = remainder.match(/Latitude:\s*(-?\d+(?:\.\d+)?)/);
     const capacity = remainder.match(/Shelter capacity:\s*(\d+)/);
-    const status = remainder.match(/Status:\s*(Safe|Evacuation)/i);
+    const status = remainder.match(/Status:\s*(Safe|Unsafe|Evacuation)/i);
     if (!longitude || !latitude || !capacity || !status) {
       throw new Error(`Missing location, capacity, or status for ${match[1]} in input.txt`);
     }
@@ -65,19 +65,23 @@ function loadData() {
   }));
 
   const routes = [];
-  const routePattern = /^(.+?) to (.+?)\s*$/gm;
+  const routePattern = /^Start node:\s*(.+?)\s*\r?\nEnd node:\s*(.+?)\s*$/gm;
   while ((match = routePattern.exec(source))) {
     const end = source.indexOf("\n\n", routePattern.lastIndex);
     const section = source.slice(routePattern.lastIndex, end < 0 ? source.length : end);
-    const distance = section.match(/Driving route:\s*([\d,]+)\s*m\s*\(([\d.]+)\s*km\)/);
-    const duration = section.match(/Estimated travel time:\s*(\d+)\s*min/);
+    const distance = section.match(/Driving distance:\s*(\d+(?:\.\d+)?)\s*km/);
+    const duration = section.match(/Driving time:\s*(\d+(?:\.\d+)?)\s*hours/);
+    const capacity = section.match(/Road capacity:\s*(\d+)\s*cars per hour/);
+    const bidirectional = section.match(/Bidirectional:\s*(true|false)/i);
     if (!distance || !duration) continue;
     if (!townByName.has(match[1]) || !townByName.has(match[2])) continue;
     routes.push({
       from: match[1],
       to: match[2],
-      distanceM: Number(distance[1].replace(/,/g, "")),
-      durationMin: Number(duration[1]),
+      distanceM: Math.round(Number(distance[1]) * 1000),
+      durationMin: Math.round(Number(duration[1]) * 60),
+      capacity: capacity ? Number(capacity[1]) : null,
+      bidirectional: bidirectional ? bidirectional[1].toLowerCase() === "true" : true,
     });
   }
   if (routes.length === 0) throw new Error("No pairwise driving distances found in input.txt");
@@ -132,7 +136,7 @@ function routeFor(data, location) {
   const graph = new Map(data.towns.map((town) => [town.name, []]));
   for (const route of data.routes) {
     graph.get(route.from).push({ name: route.to, distanceM: route.distanceM });
-    graph.get(route.to).push({ name: route.from, distanceM: route.distanceM });
+    if (route.bidirectional) graph.get(route.to).push({ name: route.from, distanceM: route.distanceM });
   }
 
   const distances = new Map(data.towns.map((town) => [town.name, Infinity]));

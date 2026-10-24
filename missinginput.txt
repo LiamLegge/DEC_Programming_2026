@@ -1,38 +1,38 @@
 {
   "shelters": [
-    { "name": "Bridgewater", "occupancy": 312 },
-    { "name": "Huckleberry Point", "occupancy": 583 },
-    { "name": "High Head", "occupancy": 424 },
-    { "name": "Marsh Point", "occupancy": 1280 },
-    { "name": "Cookville", "occupancy": 695 },
-    { "name": "Wileville", "occupancy": 814 },
-    { "name": "Oak Hill", "occupancy": 611 },
-    { "name": "Weagle Point", "occupancy": 172 },
-    { "name": "Dayspring", "occupancy": 732 },
-    { "name": "Hebbville", "occupancy": 119 }
+    { "name": "Huckleberry Point", "occupancy": 313 },
+    { "name": "Middle New Cornwall", "occupancy": 910 },
+    { "name": "Dublin Shore", "occupancy": 1362 },
+    { "name": "Bakers Settlement", "occupancy": 43 },
+    { "name": "Middlewood", "occupancy": 312 },
+    { "name": "Indian Point", "occupancy": 161 },
+    { "name": "Eastern Points", "occupancy": 695 },
+    { "name": "Rapids", "occupancy": 659 },
+    { "name": "New Germany", "occupancy": 674 },
+    { "name": "Bangs Falls", "occupancy": 603 }
   ],
   "nodes": [
-    { "name": "Bridgewater", "radiusM": 700, "emsVehicles": 2 },
     { "name": "Huckleberry Point", "radiusM": 900, "emsVehicles": 1 },
-    { "name": "High Head", "radiusM": 750, "emsVehicles": 3 },
-    { "name": "Marsh Point", "radiusM": 850, "emsVehicles": 0 },
-    { "name": "Cookville", "radiusM": 800, "emsVehicles": 2 },
-    { "name": "Wileville", "radiusM": 950, "emsVehicles": 4 },
-    { "name": "Oak Hill", "radiusM": 800, "emsVehicles": 1 },
-    { "name": "Weagle Point", "radiusM": 650, "emsVehicles": 0 },
-    { "name": "Dayspring", "radiusM": 900, "emsVehicles": 3 },
-    { "name": "Hebbville", "radiusM": 700, "emsVehicles": 1 }
+    { "name": "Middle New Cornwall", "radiusM": 1000, "emsVehicles": 0 },
+    { "name": "Dublin Shore", "radiusM": 700, "emsVehicles": 4 },
+    { "name": "Bakers Settlement", "radiusM": 800, "emsVehicles": 3 },
+    { "name": "Middlewood", "radiusM": 950, "emsVehicles": 0 },
+    { "name": "Indian Point", "radiusM": 800, "emsVehicles": 3 },
+    { "name": "Eastern Points", "radiusM": 700, "emsVehicles": 0 },
+    { "name": "Rapids", "radiusM": 600, "emsVehicles": 2 },
+    { "name": "New Germany", "radiusM": 600, "emsVehicles": 1 },
+    { "name": "Bangs Falls", "radiusM": 900, "emsVehicles": 4 }
   ],
   "peopleByTown": [
-    { "name": "Bridgewater", "count": 18, "spreadKm": 0.8 },
     { "name": "Huckleberry Point", "count": 9, "spreadKm": 0.6 },
-    { "name": "High Head", "count": 11, "spreadKm": 0.6 },
-    { "name": "Marsh Point", "count": 14, "spreadKm": 0.7 },
-    { "name": "Cookville", "count": 12, "spreadKm": 0.7 },
-    { "name": "Wileville", "count": 10, "spreadKm": 0.7 },
-    { "name": "Oak Hill", "count": 9, "spreadKm": 0.6 },
-    { "name": "Weagle Point", "count": 6, "spreadKm": 0.5 },
-    { "name": "Dayspring", "count": 8, "spreadKm": 0.6 },
-    { "name": "Hebbville", "count": 7, "spreadKm": 0.5 }
+    { "name": "Middle New Cornwall", "count": 14, "spreadKm": 0.6 },
+    { "name": "Dublin Shore", "count": 15, "spreadKm": 0.5 },
+    { "name": "Bakers Settlement", "count": 12, "spreadKm": 0.8 },
+    { "name": "Middlewood", "count": 11, "spreadKm": 0.9 },
+    { "name": "Indian Point", "count": 17, "spreadKm": 0.7 },
+    { "name": "Eastern Points", "count": 19, "spreadKm": 0.7 },
+    { "name": "Rapids", "count": 12, "spreadKm": 0.5 },
+    { "name": "New Germany", "count": 15, "spreadKm": 0.7 },
+    { "name": "Bangs Falls", "count": 14, "spreadKm": 0.7 }
   ]
 }

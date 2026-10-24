@@ -1,0 +1,437 @@
+Nearby towns and communities for input longitude -64.495, latitude 44.3697:
+Source: OpenStreetMap contributors (openstreetmap.org)
+
+1. Huckleberry Point (locality)
+   Longitude: -64.4950619
+   Latitude: 44.3697465
+   Shelter capacity: 313 people
+   Population: 299 people
+   Status: Unsafe
+
+2. Middle New Cornwall (village)
+   Longitude: -64.5240785
+   Latitude: 44.5038517
+   Shelter capacity: 1898 people
+   Population: 662 people
+   Status: Safe
+
+3. Dublin Shore (village)
+   Longitude: -64.3695403
+   Latitude: 44.2666536
+   Shelter capacity: 1688 people
+   Population: 967 people
+   Status: Safe
+
+4. Bakers Settlement (village)
+   Longitude: -64.6826937
+   Latitude: 44.3987126
+   Shelter capacity: 126 people
+   Population: 547 people
+   Status: Unsafe
+
+5. Middlewood (village)
+   Longitude: -64.574032
+   Latitude: 44.2292107
+   Shelter capacity: 1108 people
+   Population: 1726 people
+   Status: Unsafe
+
+6. Indian Point (village)
+   Longitude: -64.3198017
+   Latitude: 44.4585353
+   Shelter capacity: 800 people
+   Population: 2327 people
+   Status: Safe
+
+7. Eastern Points (hamlet)
+   Longitude: -64.2114068
+   Latitude: 44.3435794
+   Shelter capacity: 856 people
+   Population: 414 people
+   Status: Unsafe
+
+8. Rapids (locality)
+   Longitude: -64.3698596
+   Latitude: 44.5893983
+   Shelter capacity: 1292 people
+   Population: 238 people
+   Status: Safe
+
+9. New Germany (village)
+   Longitude: -64.7251878
+   Latitude: 44.5456054
+   Shelter capacity: 1626 people
+   Population: 2645 people
+   Status: Safe
+
+10. Bangs Falls (hamlet)
+   Longitude: -64.8079454
+   Latitude: 44.2453312
+   Shelter capacity: 811 people
+   Population: 123 people
+   Status: Unsafe
+
+Links between towns:
+Driving distance and time use OSRM and OpenStreetMap road data.
+Road capacity is randomly generated within realistic ranges based on average route speed.
+
+Start node: Huckleberry Point
+End node: Middle New Cornwall
+   Driving distance: 26.60 km
+   Straight-line distance: 15.09 km
+   Driving time: 0.50 hours
+   Road capacity: 695 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Dublin Shore
+   Driving distance: 23.33 km
+   Straight-line distance: 15.20 km
+   Driving time: 0.42 hours
+   Road capacity: 757 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Bakers Settlement
+   Driving distance: 16.96 km
+   Straight-line distance: 15.25 km
+   Driving time: 0.30 hours
+   Road capacity: 538 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Middlewood
+   Driving distance: 20.98 km
+   Straight-line distance: 16.84 km
+   Driving time: 0.32 hours
+   Road capacity: 1236 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Indian Point
+   Driving distance: 27.47 km
+   Straight-line distance: 17.07 km
+   Driving time: 0.44 hours
+   Road capacity: 1319 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Eastern Points
+   Driving distance: 24.88 km
+   Straight-line distance: 22.74 km
+   Driving time: 0.47 hours
+   Road capacity: 587 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Rapids
+   Driving distance: 42.90 km
+   Straight-line distance: 26.37 km
+   Driving time: 1.01 hours
+   Road capacity: 708 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: New Germany
+   Driving distance: 28.88 km
+   Straight-line distance: 26.76 km
+   Driving time: 0.47 hours
+   Road capacity: 1114 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Bangs Falls
+   Driving distance: 42.43 km
+   Straight-line distance: 28.48 km
+   Driving time: 0.91 hours
+   Road capacity: 453 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Dublin Shore
+   Driving distance: 46.31 km
+   Straight-line distance: 29.09 km
+   Driving time: 0.86 hours
+   Road capacity: 542 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Bakers Settlement
+   Driving distance: 37.14 km
+   Straight-line distance: 17.18 km
+   Driving time: 0.65 hours
+   Road capacity: 627 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Middlewood
+   Driving distance: 42.27 km
+   Straight-line distance: 30.80 km
+   Driving time: 0.68 hours
+   Road capacity: 1440 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Indian Point
+   Driving distance: 21.76 km
+   Straight-line distance: 16.97 km
+   Driving time: 0.48 hours
+   Road capacity: 586 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Eastern Points
+   Driving distance: 30.34 km
+   Straight-line distance: 30.56 km
+   Driving time: 0.68 hours
+   Road capacity: 696 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Rapids
+   Driving distance: 37.18 km
+   Straight-line distance: 15.49 km
+   Driving time: 1.05 hours
+   Road capacity: 332 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: New Germany
+   Driving distance: 20.43 km
+   Straight-line distance: 16.61 km
+   Driving time: 0.51 hours
+   Road capacity: 632 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Bangs Falls
+   Driving distance: 62.60 km
+   Straight-line distance: 36.54 km
+   Driving time: 1.26 hours
+   Road capacity: 704 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Bakers Settlement
+   Driving distance: 35.77 km
+   Straight-line distance: 28.91 km
+   Driving time: 0.64 hours
+   Road capacity: 738 cars per hour
+   Bidirectional: true
+
+Start node: Dublin Shore
+End node: Middlewood
+   Driving distance: 23.74 km
+   Straight-line distance: 16.81 km
+   Driving time: 0.42 hours
+   Road capacity: 605 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Indian Point
+   Driving distance: 46.81 km
+   Straight-line distance: 21.70 km
+   Driving time: 0.80 hours
+   Road capacity: 410 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Eastern Points
+   Driving distance: 29.20 km
+   Straight-line distance: 15.22 km
+   Driving time: 0.79 hours
+   Road capacity: 132 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Rapids
+   Driving distance: 62.24 km
+   Straight-line distance: 35.89 km
+   Driving time: 1.37 hours
+   Road capacity: 753 cars per hour
+   Bidirectional: true
+
+Start node: Dublin Shore
+End node: New Germany
+   Driving distance: 47.70 km
+   Straight-line distance: 41.96 km
+   Driving time: 0.82 hours
+   Road capacity: 678 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Bangs Falls
+   Driving distance: 61.23 km
+   Straight-line distance: 35.00 km
+   Driving time: 1.25 hours
+   Road capacity: 472 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Middlewood
+   Driving distance: 29.01 km
+   Straight-line distance: 20.74 km
+   Driving time: 0.43 hours
+   Road capacity: 1315 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Indian Point
+   Driving distance: 38.34 km
+   Straight-line distance: 29.57 km
+   Driving time: 0.60 hours
+   Road capacity: 1139 cars per hour
+   Bidirectional: true
+
+Start node: Bakers Settlement
+End node: Eastern Points
+   Driving distance: 41.82 km
+   Straight-line distance: 37.96 km
+   Driving time: 0.77 hours
+   Road capacity: 464 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Rapids
+   Driving distance: 53.77 km
+   Straight-line distance: 32.64 km
+   Driving time: 1.17 hours
+   Road capacity: 553 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: New Germany
+   Driving distance: 31.33 km
+   Straight-line distance: 16.68 km
+   Driving time: 0.52 hours
+   Road capacity: 933 cars per hour
+   Bidirectional: true
+
+Start node: Bakers Settlement
+End node: Bangs Falls
+   Driving distance: 27.77 km
+   Straight-line distance: 19.75 km
+   Driving time: 0.66 hours
+   Road capacity: 605 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: Indian Point
+   Driving distance: 43.27 km
+   Straight-line distance: 32.54 km
+   Driving time: 0.63 hours
+   Road capacity: 861 cars per hour
+   Bidirectional: true
+
+Start node: Middlewood
+End node: Eastern Points
+   Driving distance: 45.86 km
+   Straight-line distance: 31.54 km
+   Driving time: 0.79 hours
+   Road capacity: 706 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: Rapids
+   Driving distance: 58.70 km
+   Straight-line distance: 43.21 km
+   Driving time: 1.20 hours
+   Road capacity: 795 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: New Germany
+   Driving distance: 45.13 km
+   Straight-line distance: 37.18 km
+   Driving time: 0.67 hours
+   Road capacity: 896 cars per hour
+   Bidirectional: true
+
+Start node: Middlewood
+End node: Bangs Falls
+   Driving distance: 55.08 km
+   Straight-line distance: 18.72 km
+   Driving time: 0.90 hours
+   Road capacity: 1172 cars per hour
+   Bidirectional: false
+
+Start node: Indian Point
+End node: Eastern Points
+   Driving distance: 27.62 km
+   Straight-line distance: 15.41 km
+   Driving time: 0.57 hours
+   Road capacity: 640 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: Rapids
+   Driving distance: 24.44 km
+   Straight-line distance: 15.08 km
+   Driving time: 0.83 hours
+   Road capacity: 297 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: New Germany
+   Driving distance: 47.37 km
+   Straight-line distance: 33.58 km
+   Driving time: 0.75 hours
+   Road capacity: 1015 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: Bangs Falls
+   Driving distance: 63.92 km
+   Straight-line distance: 45.48 km
+   Driving time: 1.21 hours
+   Road capacity: 647 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: Rapids
+   Driving distance: 43.81 km
+   Straight-line distance: 30.09 km
+   Driving time: 1.17 hours
+   Road capacity: 158 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: New Germany
+   Driving distance: 53.09 km
+   Straight-line distance: 46.56 km
+   Driving time: 0.93 hours
+   Road capacity: 754 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: Bangs Falls
+   Driving distance: 66.63 km
+   Straight-line distance: 48.72 km
+   Driving time: 1.37 hours
+   Road capacity: 703 cars per hour
+   Bidirectional: true
+
+Start node: Rapids
+End node: New Germany
+   Driving distance: 62.38 km
+   Straight-line distance: 28.57 km
+   Driving time: 1.31 hours
+   Road capacity: 405 cars per hour
+   Bidirectional: true
+
+Start node: Rapids
+End node: Bangs Falls
+   Driving distance: 78.93 km
+   Straight-line distance: 51.71 km
+   Driving time: 1.77 hours
+   Road capacity: 547 cars per hour
+   Bidirectional: false
+
+Start node: New Germany
+End node: Bangs Falls
+   Driving distance: 55.78 km
+   Straight-line distance: 34.03 km
+   Driving time: 1.13 hours
+   Road capacity: 769 cars per hour
+   Bidirectional: false
+

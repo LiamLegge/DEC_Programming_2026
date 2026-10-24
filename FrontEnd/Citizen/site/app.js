@@ -1,7 +1,7 @@
 (() => {
   const cfg = window.APP_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, watchId: null };
+  const state = { loc: null, nodes: [], idx: 0, map: null, marker: null, line: null, nodeMarkers: [], watchId: null };
 
   const setStatus = (el, msg, err) => { el.textContent = msg; el.classList.toggle("error", !!err); };
 
@@ -71,7 +71,7 @@
     try {
       state.nodes = await fetchRoute(state.loc, $("car").value, preferences);
       state.idx = 0;
-      renderRoute();
+      renderRoute(true);
       setStatus($("route-status"), `Route found: ${state.nodes.length} nodes.`);
       startTracking();
     } catch (e) {
@@ -100,12 +100,40 @@
     });
   }
 
-  function renderRoute() {
+  function nodeIcon(i) {
+    const last = i === state.nodes.length - 1;
+    const done = i < state.idx;
+    return {
+      path: google.maps.SymbolPath.CIRCLE,
+      scale: 13,
+      fillColor: done ? "#8a8f98" : last ? "#1a7f37" : i === state.idx ? "#d97706" : "#0a5eb0",
+      fillOpacity: 1,
+      strokeColor: "#ffffff",
+      strokeWeight: 2,
+    };
+  }
+
+  function renderRoute(fit = false) {
     renderNodes();
     if (!state.map) return;
     if (state.line) state.line.setMap(null);
+    state.nodeMarkers.forEach((m) => m.setMap(null));
+    state.nodeMarkers = [];
     const path = [state.loc, ...state.nodes.slice(state.idx)].map((p) => ({ lat: p.lat, lng: p.lng }));
     state.line = new google.maps.Polyline({ map: state.map, path, strokeColor: "#0a5eb0", strokeWeight: 5 });
+    state.nodeMarkers = state.nodes.map((n, i) => new google.maps.Marker({
+      map: state.map,
+      position: { lat: n.lat, lng: n.lng },
+      title: n.name || n.id,
+      icon: nodeIcon(i),
+      label: { text: String(i + 1), color: "#ffffff", fontWeight: "bold" },
+      zIndex: 10 + i,
+    }));
+    if (fit) {
+      const bounds = new google.maps.LatLngBounds();
+      path.forEach((p) => bounds.extend(p));
+      state.map.fitBounds(bounds, 60);
+    }
   }
 
   // Advance when the user reaches the next node

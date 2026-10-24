@@ -1,17 +1,17 @@
 NODE - 
 
--> Shelter Capacity
+-> Shelter Capacity XX
 -> Danger Distance
--> Node Connection Count
--> [Array] Road Links
--> Coordinate {long, lat}
+-> Node Connection Count XX
+-> [Array] Road Links XX
+-> Coordinate {long, lat} XX
 
 
 LINK -
 
--> Speed Limit (Effictive)
--> Distance (Distance between nodes)
--> start
--> end
+-> Time to travel XX
+-> Distance (Distance between nodes) XX
+-> start XX
+-> end XX
 -> boolean bidirectional: false = start to end
--> vehicle access type
+-> vehicle access type XX

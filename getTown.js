@@ -6,7 +6,9 @@ const { stdin, stdout } = require("node:process");
 const OUTPUT_FILE = "nearby_towns.txt";
 const TOWN_LIMIT = 10;
 const MAX_SHELTER_CAPACITY = 2000;
-const SEARCH_RADII_KM = [25, 50, 75, 100, 150];
+const TOWN_STATUSES = ["Evacuation", "Safe"];
+const ROAD_ACCESS_TYPES = ["Highway", "Side road", "Trail"];
+const SEARCH_RADII_KM = [150];
 const OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter"
@@ -152,12 +154,12 @@ async function findNearbyTowns(latitude, longitude) {
     return [];
 }
 
-async function getDrivingDistanceMatrix(towns) {
+async function getDrivingRouteMatrix(towns) {
     const coordinates = towns
         .map(town => `${town.longitude},${town.latitude}`)
         .join(";");
     const url = new URL(`https://router.project-osrm.org/table/v1/driving/${coordinates}`);
-    url.searchParams.set("annotations", "distance");
+    url.searchParams.set("annotations", "distance,duration");
 
     const response = await fetch(url, {
         headers: { "Accept": "application/json" },
@@ -171,12 +173,24 @@ async function getDrivingDistanceMatrix(towns) {
     if (
         data.code !== "Ok" ||
         !Array.isArray(data.distances) ||
+        !Array.isArray(data.durations) ||
         data.distances.length !== towns.length ||
-        data.distances.some(row => !Array.isArray(row) || row.length !== towns.length)
+        data.durations.length !== towns.length ||
+        data.distances.some(row => !Array.isArray(row) || row.length !== towns.length) ||
+        data.durations.some(row => !Array.isArray(row) || row.length !== towns.length)
     ) {
-        throw new Error(`Routing service returned an invalid distance matrix: ${data.message || data.code}`);
+        throw new Error(`Routing service returned invalid distance or duration matrices: ${data.message || data.code}`);
     }
-    return data.distances;
+    return { distances: data.distances, durations: data.durations };
+}
+
+function formatDuration(seconds) {
+    const totalMinutes = Math.round(seconds / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours === 0) return `${minutes} min`;
+    if (minutes === 0) return `${hours} hr`;
+    return `${hours} hr ${minutes} min`;
 }
 
 async function main() {
@@ -189,9 +203,10 @@ async function main() {
 
     towns.forEach(town => {
         town.shelterCapacity = randomInt(MAX_SHELTER_CAPACITY + 1);
+        town.status = TOWN_STATUSES[randomInt(TOWN_STATUSES.length)];
     });
 
-    const drivingDistances = await getDrivingDistanceMatrix(towns);
+    const drivingRoutes = await getDrivingRouteMatrix(towns);
     const lines = [
         `Nearby towns and communities for input longitude ${longitude}, latitude ${latitude}:`,
         "Source: OpenStreetMap contributors (openstreetmap.org)",
@@ -204,19 +219,28 @@ async function main() {
             `   Longitude: ${town.longitude}`,
             `   Latitude: ${town.latitude}`,
             `   Shelter capacity: ${town.shelterCapacity} people`,
+            `   Status: ${town.status}`,
             ""
         );
     });
 
     lines.push(
         "Pairwise distances between towns:",
-        "Driving distances use the OSRM driving route and OpenStreetMap road data.",
+        "Driving distance and estimated time use OSRM and OpenStreetMap road data.",
+        "Average speed is driving distance divided by estimated route time; it is not a posted speed limit.",
+        "Vehicle access type is randomly assigned for simulation and may not match the actual route.",
         ""
     );
 
     for (let i = 0; i < towns.length; i++) {
         for (let j = i + 1; j < towns.length; j++) {
-            const roadDistanceMeters = drivingDistances[i][j];
+            const roadAccessType = ROAD_ACCESS_TYPES[randomInt(ROAD_ACCESS_TYPES.length)];
+            const roadDistanceMeters = drivingRoutes.distances[i][j];
+            const routeDurationSeconds = drivingRoutes.durations[i][j];
+            const routeAvailable = roadDistanceMeters != null && routeDurationSeconds != null;
+            const averageSpeedKmh = routeAvailable && routeDurationSeconds > 0
+                ? roadDistanceMeters / routeDurationSeconds * 3.6
+                : null;
             lines.push(
                 `${towns[i].name} to ${towns[j].name}`,
                 `   Straight-line: ${distanceKm(
@@ -228,6 +252,9 @@ async function main() {
                 `   Driving route: ${roadDistanceMeters == null
                     ? "No driving route found"
                     : `${Math.round(roadDistanceMeters).toLocaleString("en-CA")} m (${(roadDistanceMeters / 1000).toFixed(2)} km)`}`,
+                `   Estimated travel time: ${routeAvailable ? formatDuration(routeDurationSeconds) : "Unavailable"}`,
+                `   Average speed: ${averageSpeedKmh == null ? "Unavailable" : `${averageSpeedKmh.toFixed(1)} km/h`}`,
+                `   Random vehicle access type: ${roadAccessType}`,
                 ""
             );
         }

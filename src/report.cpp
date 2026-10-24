@@ -159,9 +159,13 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         out << "SHELTER SHORTFALL: at min " << plan.shortfallMin << ", " << plan.shortfallDemand
             << " people still needed a place but only " << plan.shortfallBeds << " beds were free (plus up to "
             << plan.shortfallTentPlaces << " tent places, if every tent car got in).\n"
-            << "  Places are shared in proportion to need: up to " << plan.shortfallEmsQuota
-            << " beds for EMS pickups, the other " << plan.shortfallBeds - plan.shortfallEmsQuota
-            << " beds plus the tents they bring for car evacuees; places nobody can use are passed on.\n";
+            << "  Places are shared fairly: every zone gets places for about " << std::lround(plan.shortfallShare * 100)
+            << "% of its people, split the same way between car evacuees and EMS pickups:\n  ";
+        for (size_t k = 0; k < plan.shortfallZones.size(); ++k) {
+            const ZoneShare& z = plan.shortfallZones[k];
+            out << (k ? ", " : "") << sc.nodes[z.node] << " " << z.places << " of " << z.people;
+        }
+        out << ". Places nobody can use are passed on.\n";
     }
     out << "STATUS: "
         << (remaining == 0 ? "Completed Successful" : "Partial - " + std::to_string(remaining) + " people could not be evacuated")
@@ -543,7 +547,7 @@ void writeJson(std::ostream& out, const ReportInput& in) {
         << ",\"emsCompletionMin\":" << plan.emsCompletionMin << ",\"shortfall\":";
     if (plan.shortfall)
         out << "{\"min\":" << plan.shortfallMin << ",\"demand\":" << plan.shortfallDemand << ",\"beds\":" << plan.shortfallBeds
-            << ",\"tentPlaces\":" << plan.shortfallTentPlaces << ",\"emsQuota\":" << plan.shortfallEmsQuota << "}";
+            << ",\"tentPlaces\":" << plan.shortfallTentPlaces << ",\"share\":" << plan.shortfallShare << "}";
     else
         out << "null";
     out << ",\"lowerBoundMin\":" << in.before.lowerBoundMin

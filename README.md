@@ -40,7 +40,7 @@ each change one thing:
 |---|---|---|
 | `cd-closed` | Road C-D lost before anyone leaves | all safe, 183 min |
 | `flash` | Two roads fail mid-run, one reopens | all safe, 162 min |
-| `b-closed` | Shelter B lost: beds shared between cars and EMS | 996 not reached, 272 min |
+| `b-closed` | Shelter B lost: every zone gets the same share of places | 972 not reached; each zone 55–62% safe |
 | `no-ems` | No EMS fleet | 255 not reached |
 | `big-fleet` | Double EMS fleet | all safe, 88 min |
 | `all-drive` | Everyone has a ride | all safe, 38 min |
@@ -87,7 +87,7 @@ viewer's sliders).
 
 **Shelters and tents**
 - Shelters fill to 100% of beds. 10% of cars carry a 4-person tent (`TENT_CAR_SHARE`, `TENT_CAPACITY`), adding places where they arrive.
-- When people outnumber places, places are shared in proportion to need between car evacuees and EMS; unused places are passed on.
+- When people outnumber places, every zone gets the same share of its people (car evacuees and EMS alike); unused places are passed on.
 - A closing shelter keeps the people inside and those on their final road.
 
 **Events, data, simulation**
@@ -100,7 +100,7 @@ viewer's sliders).
 
 | Area | Gap | Impact | What would fix it |
 |---|---|---|---|
-| Model | No fairness between zones under a shelter shortage (nearest zones fill first; see `b-closed`) | High | Per-zone quotas |
+| Model | Fair sharing under a shortage costs time: EMS must reach distant zones (`b-closed`: EMS done at 465 min, was 272) | Medium | Tunable fairness weight; stage distant pickups earlier |
 | Model | Greedy, not optimal; the bound is loose once shelters fail | Medium | Small time-expanded LP on test files |
 | Model | One pickup per EMS run | Medium | Multi-stop runs |
 | Model | Road direction can switch every minute | Medium | Fixed one-way windows (contraflow) |

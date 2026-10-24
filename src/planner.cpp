@@ -244,9 +244,20 @@ long long Planner::vehiclesShelterAccepts(int shelter, const Convoy& c) const {
 
 // Sends as many cars of pending convoy `idx` along `p` as every road slot and
 // the shelter allow, and reserves that capacity.
+// How many of this convoy's cars its zone's fair share still allows.
+long long Planner::vehiclesQuotaAllows(const Convoy& c) const {
+    if (!quotasOn_) return c.vehicles;
+    const long long left = carQuotaLeft_[c.origin];
+    if (left <= 0) return 0;
+    if (c.people <= left) return c.vehicles;
+    long long v = static_cast<long long>(std::floor(static_cast<double>(left) * c.vehicles / c.people));
+    while (v > 0 && peopleFor(c, v) > left) --v;
+    return v;
+}
+
 void Planner::commit(size_t idx, const Path& p) {
     Convoy& c = pending_[idx];
-    long long flow = std::min(c.vehicles, vehiclesShelterAccepts(p.target, c));
+    long long flow = std::min({c.vehicles, vehiclesShelterAccepts(p.target, c), vehiclesQuotaAllows(c)});
     for (const Leg& leg : p.legs) flow = std::min<long long>(flow, freeSlots(leg.road, leg.from, leg.enter));
     if (flow <= 0) return;  // cannot happen: earliestPath only returns usable paths
 
@@ -262,6 +273,7 @@ void Planner::commit(size_t idx, const Path& p) {
     reserve(p.legs, flow);
     shelterUsed_[p.target] += part.people;
     shelterTents_[p.target] += part.tents;
+    if (quotasOn_) carQuotaLeft_[c.origin] -= part.people;
     committed_.push_back(part);
 
     c.vehicles -= flow;
@@ -277,6 +289,7 @@ void Planner::planCars() {
         Path best;
         for (size_t i = 0; i < pending_.size(); ++i) {
             const Convoy& c = pending_[i];
+            if (vehiclesQuotaAllows(c) <= 0) continue;  // this zone has used its fair share this round
             Path p;
             auto isShelterWithRoom = [&](int u, int t) {
                 return sc_.isShelter[u] && shelterOpenAt(u, t) && vehiclesShelterAccepts(u, c) > 0;
@@ -365,11 +378,14 @@ void Planner::planEms() {
         trip.shelter = p.target;
         trip.arrival = p.arrival;
         shelterUsed_[p.target] += trip.people;
-        emsPlaced_ += trip.people;
+        if (quotasOn_) emsQuotaLeft_[trip.zone] -= trip.people;  // passengers aboard are always placed
         vanBusy_[trip.vehicle] = false;
         vanNode_[trip.vehicle] = p.target;
         vanReady_[trip.vehicle] = p.arrival;
     }
+
+    // A van that found nobody eligible earlier may find someone now (e.g. after quotas lift).
+    for (size_t i = 0; i < vans_.size(); ++i) vanRetired_[i] = false;
 
     // Dispatch the earliest-free van repeatedly. Its inbound and loaded legs
     // both reserve a vehicle slot, and loading time delays its departure.
@@ -377,18 +393,20 @@ void Planner::planEms() {
         int v = -1;
         for (size_t i = 0; i < vans_.size(); ++i)
             if (!vanRetired_[i] && !vanBusy_[i] && (v < 0 || vanReady_[i] < vanReady_[v])) v = static_cast<int>(i);
+        // Only groups whose zone still has fair-share places left can be served this round.
+        auto eligible = [&](const EmsRequest& r) {
+            return r.people > 0 && !r.blocked && (!quotasOn_ || emsQuotaLeft_[r.node] > 0);
+        };
         bool anyWaiting = false;
-        for (const EmsRequest& r : requests_) anyWaiting |= r.people > 0 && !r.blocked;
+        for (const EmsRequest& r : requests_) anyWaiting |= eligible(r);
         if (v < 0 || !anyWaiting) break;
-        if (emsQuota_ >= 0 && emsPlaced_ >= emsQuota_) break;  // EMS has used its fair share of places
 
         // Empty run to the nearest group that is ready by the time the van gets there.
         auto findRequest = [&](int u, int t) {
             int best = -1;
             for (size_t i = 0; i < requests_.size(); ++i) {
                 const EmsRequest& r = requests_[i];
-                if (r.node == u && r.people > 0 && !r.blocked && r.ready <= t &&
-                    (best < 0 || r.ready < requests_[best].ready))
+                if (r.node == u && eligible(r) && r.ready <= t && (best < 0 || r.ready < requests_[best].ready))
                     best = static_cast<int>(i);
             }
             return best;
@@ -396,14 +414,14 @@ void Planner::planEms() {
         // Risk-aware: a vulnerable zone counts as closer, so it is served first when distances are similar.
         double maxBonus = 0;
         for (const EmsRequest& r : requests_)
-            if (r.people > 0 && !r.blocked) maxBonus = std::max(maxBonus, zoneBonus(r.node));
+            if (eligible(r)) maxBonus = std::max(maxBonus, zoneBonus(r.node));
         Path in;
         if (!earliestPath(vanNode_[v], vanReady_[v], [&](int u, int t) { return findRequest(u, t) >= 0; }, in,
                           [&](int u) { return -zoneBonus(u); }, maxBonus)) {
             // Nobody reachable yet: wait for people who become ready later, or stand down.
             int next = INF;
             for (const EmsRequest& r : requests_)
-                if (r.people > 0 && !r.blocked && r.ready > vanReady_[v]) next = std::min(next, r.ready);
+                if (eligible(r) && r.ready > vanReady_[v]) next = std::min(next, r.ready);
             if (next < INF) vanReady_[v] = next;
             else vanRetired_[v] = true;
             continue;
@@ -421,8 +439,10 @@ void Planner::planEms() {
         // shelter space, and (when active) the remaining fair-share quota.
         long long load = std::min<long long>({static_cast<long long>(sc_.emsCapacity), requests_[req].people,
                                                shelterRoom(out.target)});
-        if (emsQuota_ >= 0) load = std::min(load, emsQuota_ - emsPlaced_);
-        emsPlaced_ += load;
+        if (quotasOn_) {
+            load = std::min(load, emsQuotaLeft_[in.target]);
+            emsQuotaLeft_[in.target] -= load;
+        }
         reserve(in.legs, 1);
         reserve(out.legs, 1);
         shelterUsed_[out.target] += load;
@@ -585,39 +605,49 @@ long long Planner::releaseFrom(int t, long long& emsReleased) {
 // car demand, a fair split admits x = B / (k + 1 - r) car evacuees and k x
 // EMS pickups (EMS uses beds only). EMS keeps its priority on the roads.
 void Planner::shareShelterPlaces(int t) {
-    long long beds = 0, tents = 0, cars = 0, ems = 0;
-    for (size_t i = 0; i < sc_.nodes.size(); ++i)
-        if (sc_.isShelter[i] && shelterOpenAt(static_cast<int>(i), t)) beds += std::max(0LL, shelterRoom(static_cast<int>(i)));
+    const int n = static_cast<int>(sc_.nodes.size());
+    long long beds = 0;
+    std::vector<long long> cars(n, 0), tentPlaces(n, 0), ems(n, 0);
+    for (int i = 0; i < n; ++i)
+        if (sc_.isShelter[i] && shelterOpenAt(i, t)) beds += std::max(0LL, shelterRoom(i));
     for (const Convoy& c : pending_) {
-        cars += c.people;
-        tents += c.tents;
+        cars[c.origin] += c.people;
+        tentPlaces[c.origin] += c.tents * sc_.tentCapacity;
     }
-    const long long tentPlaces = tents * sc_.tentCapacity;
-    for (const EmsRequest& r : requests_) ems += r.people;
+    for (const EmsRequest& r : requests_) ems[r.node] += r.people;
     for (const EmsTrip& tr : trips_)
-        if (tr.rerouting) ems += tr.people;
-    // Tents carried by car evacuees create places only if those cars arrive.
-    // Limit EMS to a proportional share of beds when total demand exceeds the
-    // maximum possible shelter places; cars retain their own tent places.
-    emsPlaced_ = 0;
-    if (ems == 0 || ems + cars <= beds + tentPlaces) {
-        emsQuota_ = -1;
-        return;
+        if (tr.rerouting) ems[tr.zone] += tr.people;
+    long long demand = 0, allTents = 0;
+    double bedsNeeded = 0;  // beds needed if everyone were admitted (tents cover part of car demand)
+    for (int z = 0; z < n; ++z) {
+        demand += cars[z] + ems[z];
+        allTents += tentPlaces[z];
+        bedsNeeded += ems[z] + std::max(0LL, cars[z] - tentPlaces[z]);
     }
-    if (cars == 0) {
-        emsQuota_ = beds;
-    } else {
-        double k = static_cast<double>(ems) / cars, r = static_cast<double>(tentPlaces) / cars;
-        double denom = k + 1.0 - r;
-        emsQuota_ = denom > 0 ? std::min(beds, static_cast<long long>(std::floor(k * beds / denom))) : -1;
+    quotasOn_ = false;
+    if (demand <= beds + allTents || bedsNeeded <= 0) return;
+
+    // Every zone admits the same share f of its people, cars and EMS alike;
+    // admitted cars bring their tents, so f = free beds / beds needed.
+    const double f = std::min(1.0, beds / bedsNeeded);
+    quotasOn_ = true;
+    carQuotaLeft_.assign(n, 0);
+    emsQuotaLeft_.assign(n, 0);
+    std::vector<ZoneShare> zones;
+    for (int z = 0; z < n; ++z) {
+        if (cars[z] + ems[z] == 0) continue;
+        carQuotaLeft_[z] = static_cast<long long>(std::floor(f * cars[z]));
+        emsQuotaLeft_[z] = static_cast<long long>(std::floor(f * ems[z]));
+        zones.push_back({z, cars[z] + ems[z], carQuotaLeft_[z] + emsQuotaLeft_[z]});
     }
-    if (!shortfall_ && emsQuota_ >= 0) {
+    if (!shortfall_) {
         shortfall_ = true;
         shortfallMin_ = t;
-        shortfallDemand_ = ems + cars;
+        shortfallDemand_ = demand;
         shortfallBeds_ = beds;
-        shortfallTentPlaces_ = tentPlaces;
-        shortfallEmsQuota_ = emsQuota_;
+        shortfallTentPlaces_ = allTents;
+        shortfallShare_ = f;
+        shortfallZones_ = zones;
     }
 }
 
@@ -627,8 +657,9 @@ void Planner::planRound(int t) {
     shareShelterPlaces(t);
     planEms();
     planCars();
-    emsQuota_ = -1;
+    quotasOn_ = false;  // leftovers: anyone still waiting may use places nobody else could
     planEms();
+    planCars();
 }
 
 PlanResult Planner::run() {
@@ -689,6 +720,7 @@ PlanResult Planner::run() {
     res.shortfallDemand = shortfallDemand_;
     res.shortfallBeds = shortfallBeds_;
     res.shortfallTentPlaces = shortfallTentPlaces_;
-    res.shortfallEmsQuota = shortfallEmsQuota_;
+    res.shortfallShare = shortfallShare_;
+    res.shortfallZones = shortfallZones_;
     return res;
 }

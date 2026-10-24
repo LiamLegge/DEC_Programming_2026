@@ -76,7 +76,7 @@ std::string exitRoads(const Scenario& sc, int node, const std::vector<double>& f
     // and does not attempt to name every full route to a shelter.
     std::string s;
     for (size_t r = 0; r < sc.roads.size(); ++r)
-        if ((sc.roads[r].a == node || sc.roads[r].b == node) && factor[r] > 0) s += (s.empty() ? "" : ", ") + sc.roads[r].id;
+        if ((sc.roads[r].a == node || (sc.roads[r].b == node && !sc.roads[r].oneWay)) && factor[r] > 0) s += (s.empty() ? "" : ", ") + sc.roads[r].id;
     return s.empty() ? "none" : s;
 }
 

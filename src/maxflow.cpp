@@ -101,7 +101,7 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
         double cap = sc.roads[r].capacityVehHr * roadFactor[r];
         if (cap <= 0) continue;
         d.addArc(sc.roads[r].a, sc.roads[r].b, cap, static_cast<int>(r));
-        d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
+        if (!sc.roads[r].oneWay) d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
     }
     for (int i = 0; i < n; ++i) {
         if (mustTravel[i] > 0) d.addArc(S, i, BIG, -1);
@@ -155,7 +155,7 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
             if (t > dist[u]) continue;
             for (size_t r = 0; r < sc.roads.size(); ++r) {
                 const Road& road = sc.roads[r];
-                if (roadFactor[r] <= 0 || (road.a != u && road.b != u)) continue;
+                if (roadFactor[r] <= 0 || (road.a != u && road.b != u) || (road.oneWay && road.a != u)) continue;
                 int v = road.a == u ? road.b : road.a;
                 if (t + road.travelMin < dist[v]) {
                     dist[v] = t + road.travelMin;
@@ -211,7 +211,7 @@ double zoneExitFlow(const Scenario& sc, const std::vector<double>& roadFactor, c
         if (roadFactor[r] <= 0) continue;
         double cap = unitRoads ? 1.0 : sc.roads[r].capacityVehHr * roadFactor[r];
         d.addArc(sc.roads[r].a, sc.roads[r].b, cap, static_cast<int>(r));
-        d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
+        if (!sc.roads[r].oneWay) d.addArc(sc.roads[r].b, sc.roads[r].a, cap, static_cast<int>(r));
     }
     // The zone itself is the source; every other reachable open shelter is a
     // destination. Unit road capacities make the flow count independent exits.

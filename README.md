@@ -30,8 +30,10 @@ to `scenarios/initial_report.txt`.
 
 ## Test cases
 
-`scenarios/` holds the case files (`initial`, `dynamic`, `stress`) and the
-town-generator file (`input.txt`). `scenarios/cases/` holds variations that
+`scenarios/` holds the case files (`initial`, `dynamic`, `stress`) and an
+earlier town-generator run (`input.txt`). The root `input.txt` is the newest
+generator output used by the front ends; the planner reads it too
+(`evac input.txt`: 3,109 people, 25 one-way links, all safe in 486 min). `scenarios/cases/` holds variations that
 each change one thing:
 
 | Case | What it tests | Result |
@@ -91,7 +93,7 @@ viewer's sliders).
 **Events, data, simulation**
 - Events are learned when they happen (reactive); `--foresight` knows them in advance.
 - The case's dynamic file lists roads in their after-event state; a road listed with its event's condition is assumed Normal before the event.
-- Town files: Evacuation towns are zones, Safe towns are shelters; hours are converted to minutes; missing population/capacity fall back to flagged placeholders.
+- Town files: Evacuation or Unsafe towns are zones, Safe towns are shelters; links marked `Bidirectional: false` are one-way; hours are converted to minutes; missing population/capacity fall back to flagged placeholders.
 - Disasters spread along the road network from a random start; their parameters are modelling choices. Risk-aware weights are kept only if they win on held-out disasters.
 
 ## Gaps and limitations

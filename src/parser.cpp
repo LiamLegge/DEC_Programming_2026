@@ -194,7 +194,9 @@ bool isGeneratorFormat(const std::vector<std::string>& lines) {
     // town report from the key/value scenario format.
     static const std::regex townRe(R"(^\d+\.\s+.+\([A-Za-z ]+\)\s*$)");
     for (const std::string& l : lines)
-        if (l.rfind("Pairwise distances between towns", 0) == 0 || std::regex_match(l, townRe)) return true;
+        if (l.rfind("Pairwise distances between towns", 0) == 0 || l.rfind("Links between towns", 0) == 0 ||
+            std::regex_match(l, townRe))
+            return true;
     return false;
 }
 
@@ -216,7 +218,8 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
     int roadIdx = -1;
     std::string accessType;
     bool roadHasCapacity = false;
-    int assumedCapacity = 0;
+    int assumedCapacity = 0, oneWayRoads = 0;
+    int startNode = -1;  // newer format: "Start node: A" then "End node: B"
     // The current road's access type/capacity appears after its pair heading;
     // finalize it when the next heading begins or the file ends.
     auto finishRoad = [&]() {
@@ -244,7 +247,31 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
         std::string key = colon == std::string::npos ? "" : upper(trim(line.substr(0, colon)));
         std::string value = colon == std::string::npos ? "" : trim(line.substr(colon + 1));
 
-        // Route header "A to B" between two known towns.
+        // Newer format: each link starts with "Start node: A" / "End node: B".
+        if (key == "START NODE") {
+            finishRoad();
+            town = -1;
+            startNode = sc.nodeId(value, false);
+            if (startNode < 0) sc.warnings.push_back("Link starts at unknown town '" + value + "'; ignored.");
+            continue;
+        }
+        if (key == "END NODE") {
+            int b = sc.nodeId(value, false);
+            if (startNode >= 0 && b >= 0 && b != startNode) {
+                Road r;
+                r.id = sc.nodes[startNode] + "-" + sc.nodes[b];
+                r.a = startNode;
+                r.b = b;
+                sc.roads.push_back(r);
+                roadIdx = static_cast<int>(sc.roads.size()) - 1;
+            } else if (startNode >= 0) {
+                sc.warnings.push_back("Link ends at unknown town '" + value + "'; ignored.");
+            }
+            startNode = -1;
+            continue;
+        }
+
+        // Older format: route header "A to B" between two known towns.
         if (colon == std::string::npos) {
             for (size_t pos = line.find(" to "); pos != std::string::npos; pos = line.find(" to ", pos + 1)) {
                 int a = sc.nodeId(trim(line.substr(0, pos)), false), b = sc.nodeId(trim(line.substr(pos + 4)), false);
@@ -270,7 +297,10 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
                 size_t open = value.find('(');
                 if (open != std::string::npos && firstNumber(value.substr(open), num)) r.distanceKm = num;
                 else if (firstNumber(value, num)) r.distanceKm = num / 1000.0;
-            } else if (key == "ESTIMATED TRAVEL TIME" && firstNumber(value, num)) {
+            } else if (key == "DRIVING DISTANCE" && firstNumber(value, num)) {
+                // "26.60 km" (or metres).
+                r.distanceKm = upper(value).find("KM") != std::string::npos ? num : num / 1000.0;
+            } else if ((key == "ESTIMATED TRAVEL TIME" || key == "DRIVING TIME") && firstNumber(value, num)) {
                 // "4 min", "0.06 hours" or "215 s": convert to whole minutes.
                 std::string unit = upper(value);
                 if (unit.find("HOUR") != std::string::npos || unit.find(" H") != std::string::npos) num *= 60;
@@ -285,7 +315,8 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
                 if (!parseCondition(value, r.initialFactor, r.initialCondition))
                     sc.warnings.push_back("Unknown condition '" + value + "' on road " + r.id + "; assumed Normal.");
             } else if (key == "BIDIRECTIONAL" && upper(value) == "FALSE") {
-                sc.warnings.push_back("Road " + r.id + " is marked one-way; treated as two-way (one-way roads are not modelled yet).");
+                r.oneWay = true;  // only from the start node to the end node
+                ++oneWayRoads;
             }
         } else if (town >= 0) {
             Town& tw = towns[town];
@@ -293,7 +324,12 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
             else if (key == "LATITUDE" && toDouble(value, num)) sc.latitude[town] = num;
             else if (key == "SHELTER CAPACITY" && firstNumber(value, num)) tw.capacity = std::llround(num);
             else if (key == "POPULATION" && firstNumber(value, num)) tw.population = std::llround(num);
-            else if (key == "STATUS") tw.evacuate = upper(value).find("EVAC") != std::string::npos;
+            else if (key == "STATUS") {
+                // "Evacuation" or "Unsafe": residents leave; "Safe": an open shelter.
+                std::string u = upper(value);
+                tw.evacuate = u.find("EVAC") != std::string::npos || u.find("UNSAFE") != std::string::npos ||
+                              u.find("DANGER") != std::string::npos;
+            }
         }
     }
     finishRoad();
@@ -317,6 +353,9 @@ void parseGeneratorFormat(Scenario& sc, const std::vector<std::string>& lines) {
     if (assumedCapacity > 0)
         sc.warnings.push_back(std::to_string(assumedCapacity) + " road(s) list no capacity; assumed from the access type "
                               "(Highway 1800, Side road 800, Trail 300 veh/hr).");
+    if (oneWayRoads > 0)
+        sc.warnings.push_back(std::to_string(oneWayRoads) + " road(s) are one-way (Bidirectional: false); traffic only "
+                              "uses them from start node to end node.");
 }
 
 }  // namespace

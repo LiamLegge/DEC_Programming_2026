@@ -26,6 +26,7 @@ struct Road {
     double capacityVehHr = 0; // nominal capacity under Normal conditions
     int travelMin = 0;        // free-flow travel time in minutes
     double initialFactor = 1; // condition multiplier at t = 0 (1 = Normal, 0 = Closed)
+    bool oneWay = false;      // traffic may only travel from a to b
     std::string initialCondition = "Normal";
 };
 

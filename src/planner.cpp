@@ -180,6 +180,7 @@ bool Planner::earliestPath(int from, int ready, const TargetFn& isTarget, Path& 
         }
         for (int r : adj_[u]) {
             const Road& road = sc_.roads[r];
+            if (road.oneWay && road.a != u) continue;  // one-way: only from a to b
             int v = road.a == u ? road.b : road.a;
             int enter = earliestEntry(r, u, t);
             if (enter >= INF) continue;

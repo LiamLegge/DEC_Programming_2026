@@ -212,6 +212,7 @@ footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-to
           <div><i style="background:var(--edge)"></i>road (thicker = more capacity)</div>
           <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>busy in the last hour</div>
           <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed or reduced road</div>
+          <div>▶ one-way road</div>
           <div>● car convoy (colour = zone it came from)</div>
           <div><span style="display:inline-block;width:9px;height:9px;border:2px solid var(--bad);margin-right:5px"></span>EMS van (filled = loaded)</div>
           <div>■ shelter (fill = how full) · ● zone</div>
@@ -326,7 +327,7 @@ footer { padding: 24px 0 50px; color: var(--ink-3); font-size: .82rem; border-to
       <li>The case's dynamic file lists roads in their after-event state<span class="val">Normal before T</span><span class="why">A road listed with the same condition its event sets is assumed Normal before the event.</span></li>
     </ul></div>
     <div class="card"><h4>Data and simulation</h4><ul class="alist">
-      <li>Town-generator files: Evacuation towns are zones, Safe towns are shelters<span class="val">by status</span><span class="why">Travel times in hours are converted to minutes. Missing population or capacity falls back to placeholders (flagged in the report).</span></li>
+      <li>Town-generator files: Evacuation towns are zones, Safe towns are shelters<span class="val">by status</span><span class="why">"Unsafe" towns are also zones. Links marked Bidirectional: false are one-way. Travel times in hours are converted to minutes. Missing population or capacity falls back to placeholders (flagged in the report).</span></li>
       <li>Disasters spread along the road network from a random start<span class="val">travel-time distance</span><span class="why">Fire speeds, flood radii and debris rates are modelling choices, not calibrated data.</span></li>
       <li>Risk-aware weights: learned on training disasters, kept only if they win on held-out ones<span class="val">3 seed sets</span><span class="why">Objective: people stranded + 0.1 × finish minutes.</span></li>
     </ul></div>
@@ -544,7 +545,7 @@ const Engine = (() => {
     return 800;
   }
   function isGeneratorFormat(lines) {
-    return lines.some((l) => l.startsWith("Pairwise distances between towns") || /^\d+\.\s+.+\([A-Za-z ]+\)\s*$/.test(l));
+    return lines.some((l) => l.startsWith("Pairwise distances between towns") || l.startsWith("Links between towns") || /^\d+\.\s+.+\([A-Za-z ]+\)\s*$/.test(l));
   }
   function firstNumber(text) {
     const m = text.match(/-?\d[\d,]*(?:\.\d+)?/);
@@ -552,7 +553,8 @@ const Engine = (() => {
   }
   function parseGeneratorFormat(sc, lines) {
     const towns = new Map();
-    let town = -1, roadIdx = -1, accessType = "", roadHasCapacity = false, assumedCapacity = 0;
+    let town = -1, roadIdx = -1, accessType = "", roadHasCapacity = false, assumedCapacity = 0, oneWayRoads = 0;
+    let startNode = -1; // newer format: "Start node: A" then "End node: B"
     const finishRoad = () => {
       if (roadIdx >= 0 && !roadHasCapacity) { sc.roads[roadIdx].capacityVehHr = accessTypeCapacity(accessType); assumedCapacity++; }
       roadIdx = -1; accessType = ""; roadHasCapacity = false;
@@ -574,13 +576,30 @@ const Engine = (() => {
           finishRoad();
           town = -1;
           sc.roads.push({ id: `${sc.nodes[a]}-${sc.nodes[b]}`, a, b, distanceKm: 0, capacityVehHr: 0, travelMin: 0,
-            initialFactor: 1, initialCondition: "Normal" });
+            initialFactor: 1, initialCondition: "Normal", oneWay: false });
           roadIdx = sc.roads.length - 1;
           break;
         }
         continue;
       }
       const key = line.slice(0, colon).trim().toUpperCase(), value = line.slice(colon + 1).trim();
+      if (key === "START NODE") {
+        finishRoad();
+        town = -1;
+        startNode = sc.nodeId(value, false);
+        if (startNode < 0) sc.warnings.push(`Link starts at unknown town '${value}'; ignored.`);
+        continue;
+      }
+      if (key === "END NODE") {
+        const b = sc.nodeId(value, false);
+        if (startNode >= 0 && b >= 0 && b !== startNode) {
+          sc.roads.push({ id: `${sc.nodes[startNode]}-${sc.nodes[b]}`, a: startNode, b, distanceKm: 0, capacityVehHr: 0, travelMin: 0,
+            initialFactor: 1, initialCondition: "Normal", oneWay: false });
+          roadIdx = sc.roads.length - 1;
+        } else if (startNode >= 0) sc.warnings.push(`Link ends at unknown town '${value}'; ignored.`);
+        startNode = -1;
+        continue;
+      }
       let num;
       if (roadIdx >= 0) {
         const r = sc.roads[roadIdx];
@@ -588,7 +607,9 @@ const Engine = (() => {
           const open = value.indexOf("(");
           if (open >= 0 && (num = firstNumber(value.slice(open))) !== null) r.distanceKm = num;
           else if ((num = firstNumber(value)) !== null) r.distanceKm = num / 1000;
-        } else if (key === "ESTIMATED TRAVEL TIME" && (num = firstNumber(value)) !== null) {
+        } else if (key === "DRIVING DISTANCE" && (num = firstNumber(value)) !== null) {
+          r.distanceKm = value.toUpperCase().includes("KM") ? num : num / 1000;
+        } else if ((key === "ESTIMATED TRAVEL TIME" || key === "DRIVING TIME") && (num = firstNumber(value)) !== null) {
           // "4 min", "0.06 hours" or "215 s": convert to whole minutes.
           const unit = value.toUpperCase();
           if (unit.includes("HOUR") || unit.includes(" H")) num *= 60;
@@ -603,7 +624,8 @@ const Engine = (() => {
           if (c) { r.initialFactor = c.factor; r.initialCondition = c.label; }
           else sc.warnings.push(`Unknown condition '${value}' on road ${r.id}; assumed Normal.`);
         } else if (key === "BIDIRECTIONAL" && value.toUpperCase() === "FALSE") {
-          sc.warnings.push(`Road ${r.id} is marked one-way; treated as two-way (one-way roads are not modelled yet).`);
+          r.oneWay = true; // only from the start node to the end node
+          oneWayRoads++;
         }
       } else if (town >= 0) {
         const tw = towns.get(town);
@@ -611,7 +633,11 @@ const Engine = (() => {
         else if (key === "LATITUDE" && (num = toNum(value)) !== null) sc.latitude[town] = num;
         else if (key === "SHELTER CAPACITY" && (num = firstNumber(value)) !== null) tw.capacity = Math.round(num);
         else if (key === "POPULATION" && (num = firstNumber(value)) !== null) tw.population = Math.round(num);
-        else if (key === "STATUS") tw.evacuate = value.toUpperCase().includes("EVAC");
+        else if (key === "STATUS") {
+          // "Evacuation" or "Unsafe": residents leave; "Safe": an open shelter.
+          const u = value.toUpperCase();
+          tw.evacuate = u.includes("EVAC") || u.includes("UNSAFE") || u.includes("DANGER");
+        }
       }
     }
     finishRoad();
@@ -627,6 +653,8 @@ const Engine = (() => {
       sc.warnings.push(`${placeholders} evacuating town(s) list no population; used each town's shelter capacity as a placeholder population.`);
     if (assumedCapacity > 0)
       sc.warnings.push(`${assumedCapacity} road(s) list no capacity; assumed from the access type (Highway 1800, Side road 800, Trail 300 veh/hr).`);
+    if (oneWayRoads > 0)
+      sc.warnings.push(`${oneWayRoads} road(s) are one-way (Bidirectional: false); traffic only uses them from start node to end node.`);
   }
 
   function parseScenario(text, name = "scenario.txt") {
@@ -723,7 +751,7 @@ const Engine = (() => {
           continue;
         }
         const r = { id: f[0], a: ends[0], b: ends[1], distanceKm: dist, capacityVehHr: cap,
-          travelMin: Math.round(tt), initialFactor: 1, initialCondition: "Normal" };
+          travelMin: Math.round(tt), initialFactor: 1, initialCondition: "Normal", oneWay: false };
         if (f.length >= 5) {
           const condText = f.slice(4).join(",");
           const c = parseCondition(condText);
@@ -911,7 +939,9 @@ const Engine = (() => {
           }
         }
         for (const r of this.adj[u]) {
-          const road = this.sc.roads[r], v = road.a === u ? road.b : road.a;
+          const road = this.sc.roads[r];
+          if (road.oneWay && road.a !== u) continue; // one-way: only from a to b
+          const v = road.a === u ? road.b : road.a;
           const enter = this.earliestEntry(r, u, t);
           if (enter >= INF) continue;
           const arrive = enter + this.travelTime(r, this.channelOf(r, u), enter);
@@ -1234,7 +1264,7 @@ const Engine = (() => {
     sc.roads.forEach((r, i) => {
       const cap = r.capacityVehHr * roadFactor[i];
       if (cap <= 0) return;
-      addArc(r.a, r.b, cap, i); addArc(r.b, r.a, cap, i);
+      addArc(r.a, r.b, cap, i); if (!r.oneWay) addArc(r.b, r.a, cap, i);
     });
     for (let i = 0; i < n; i++) {
       if (mustTravel[i] > 0) addArc(S, i, BIG, -1);
@@ -1279,7 +1309,7 @@ const Engine = (() => {
         const [t, u] = pq.pop();
         if (t > dist[u]) continue;
         sc.roads.forEach((road, r) => {
-          if (roadFactor[r] <= 0 || (road.a !== u && road.b !== u)) return;
+          if (roadFactor[r] <= 0 || (road.a !== u && road.b !== u) || (road.oneWay && road.a !== u)) return;
           const v = road.a === u ? road.b : road.a;
           if (t + road.travelMin < dist[v]) { dist[v] = t + road.travelMin; pq.push([dist[v], v]); }
         });
@@ -1319,7 +1349,7 @@ const Engine = (() => {
     sc.roads.forEach((r, i) => {
       if (roadFactor[i] <= 0) return;
       const cap = unitRoads ? 1 : r.capacityVehHr * roadFactor[i];
-      addArc(r.a, r.b, cap); addArc(r.b, r.a, cap);
+      addArc(r.a, r.b, cap); if (!r.oneWay) addArc(r.b, r.a, cap);
     });
     for (let i = 0; i < n; i++) if (i !== zone && sc.isShelter[i] && shelterOpen[i] && sc.capacity[i] > 0) addArc(i, T, 1e12);
     const level = new Array(n + 1), it = new Array(n + 1);
@@ -1376,7 +1406,7 @@ const Engine = (() => {
     const n = sc.nodes.length, AFTER = Math.floor(INF / 2);
     const factor0 = sc.roads.map((r) => r.initialFactor), factorEnd = sc.roads.map((_, i) => planner.factorAt(i, AFTER));
     const open0 = sc.closed.map((c) => !c), openEnd = sc.nodes.map((_, i) => planner.shelterOpenAt(i, AFTER));
-    const exitRoads = (node, factor) => sc.roads.filter((r, i) => (r.a === node || r.b === node) && factor[i] > 0).map((r) => r.id).join(", ") || "none";
+    const exitRoads = (node, factor) => sc.roads.filter((r, i) => (r.a === node || (r.b === node && !r.oneWay)) && factor[i] > 0).map((r) => r.id).join(", ") || "none";
     const stats = zoneStats(plan);
     let latest = -1, secondLatest = -1;
     for (const s of stats.values()) {
@@ -1917,7 +1947,7 @@ const Engine = (() => {
       nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], tents: res.shelterTents[i],
         population: sc.population[i], closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i],
         ...(Number.isNaN(sc.longitude[i]) || Number.isNaN(sc.latitude[i]) ? {} : { lon: sc.longitude[i], lat: sc.latitude[i] }) })),
-      roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin,
+      roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin, oneWay: !!r.oneWay,
         schedule: planner.sched[i].map((s) => [...s]) })),
       events: res.events,
       convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
@@ -2213,6 +2243,442 @@ EVENTS:
 20, Shelter A closes
 40, Population at D increases by 100
 60, Road B-C changes to Normal` },
+  latest: { name: "input.txt", label: "Town file (latest generator)", text: `Nearby towns and communities for input longitude -64.495, latitude 44.3697:
+Source: OpenStreetMap contributors (openstreetmap.org)
+
+1. Huckleberry Point (locality)
+   Longitude: -64.4950619
+   Latitude: 44.3697465
+   Shelter capacity: 313 people
+   Population: 299 people
+   Status: Unsafe
+
+2. Middle New Cornwall (village)
+   Longitude: -64.5240785
+   Latitude: 44.5038517
+   Shelter capacity: 1898 people
+   Population: 662 people
+   Status: Safe
+
+3. Dublin Shore (village)
+   Longitude: -64.3695403
+   Latitude: 44.2666536
+   Shelter capacity: 1688 people
+   Population: 967 people
+   Status: Safe
+
+4. Bakers Settlement (village)
+   Longitude: -64.6826937
+   Latitude: 44.3987126
+   Shelter capacity: 126 people
+   Population: 547 people
+   Status: Unsafe
+
+5. Middlewood (village)
+   Longitude: -64.574032
+   Latitude: 44.2292107
+   Shelter capacity: 1108 people
+   Population: 1726 people
+   Status: Unsafe
+
+6. Indian Point (village)
+   Longitude: -64.3198017
+   Latitude: 44.4585353
+   Shelter capacity: 800 people
+   Population: 2327 people
+   Status: Safe
+
+7. Eastern Points (hamlet)
+   Longitude: -64.2114068
+   Latitude: 44.3435794
+   Shelter capacity: 856 people
+   Population: 414 people
+   Status: Unsafe
+
+8. Rapids (locality)
+   Longitude: -64.3698596
+   Latitude: 44.5893983
+   Shelter capacity: 1292 people
+   Population: 238 people
+   Status: Safe
+
+9. New Germany (village)
+   Longitude: -64.7251878
+   Latitude: 44.5456054
+   Shelter capacity: 1626 people
+   Population: 2645 people
+   Status: Safe
+
+10. Bangs Falls (hamlet)
+   Longitude: -64.8079454
+   Latitude: 44.2453312
+   Shelter capacity: 811 people
+   Population: 123 people
+   Status: Unsafe
+
+Links between towns:
+Driving distance and time use OSRM and OpenStreetMap road data.
+Road capacity is randomly generated within realistic ranges based on average route speed.
+
+Start node: Huckleberry Point
+End node: Middle New Cornwall
+   Driving distance: 26.60 km
+   Straight-line distance: 15.09 km
+   Driving time: 0.50 hours
+   Road capacity: 695 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Dublin Shore
+   Driving distance: 23.33 km
+   Straight-line distance: 15.20 km
+   Driving time: 0.42 hours
+   Road capacity: 757 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Bakers Settlement
+   Driving distance: 16.96 km
+   Straight-line distance: 15.25 km
+   Driving time: 0.30 hours
+   Road capacity: 538 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Middlewood
+   Driving distance: 20.98 km
+   Straight-line distance: 16.84 km
+   Driving time: 0.32 hours
+   Road capacity: 1236 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Indian Point
+   Driving distance: 27.47 km
+   Straight-line distance: 17.07 km
+   Driving time: 0.44 hours
+   Road capacity: 1319 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Eastern Points
+   Driving distance: 24.88 km
+   Straight-line distance: 22.74 km
+   Driving time: 0.47 hours
+   Road capacity: 587 cars per hour
+   Bidirectional: true
+
+Start node: Huckleberry Point
+End node: Rapids
+   Driving distance: 42.90 km
+   Straight-line distance: 26.37 km
+   Driving time: 1.01 hours
+   Road capacity: 708 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: New Germany
+   Driving distance: 28.88 km
+   Straight-line distance: 26.76 km
+   Driving time: 0.47 hours
+   Road capacity: 1114 cars per hour
+   Bidirectional: false
+
+Start node: Huckleberry Point
+End node: Bangs Falls
+   Driving distance: 42.43 km
+   Straight-line distance: 28.48 km
+   Driving time: 0.91 hours
+   Road capacity: 453 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Dublin Shore
+   Driving distance: 46.31 km
+   Straight-line distance: 29.09 km
+   Driving time: 0.86 hours
+   Road capacity: 542 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Bakers Settlement
+   Driving distance: 37.14 km
+   Straight-line distance: 17.18 km
+   Driving time: 0.65 hours
+   Road capacity: 627 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Middlewood
+   Driving distance: 42.27 km
+   Straight-line distance: 30.80 km
+   Driving time: 0.68 hours
+   Road capacity: 1440 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Indian Point
+   Driving distance: 21.76 km
+   Straight-line distance: 16.97 km
+   Driving time: 0.48 hours
+   Road capacity: 586 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Eastern Points
+   Driving distance: 30.34 km
+   Straight-line distance: 30.56 km
+   Driving time: 0.68 hours
+   Road capacity: 696 cars per hour
+   Bidirectional: false
+
+Start node: Middle New Cornwall
+End node: Rapids
+   Driving distance: 37.18 km
+   Straight-line distance: 15.49 km
+   Driving time: 1.05 hours
+   Road capacity: 332 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: New Germany
+   Driving distance: 20.43 km
+   Straight-line distance: 16.61 km
+   Driving time: 0.51 hours
+   Road capacity: 632 cars per hour
+   Bidirectional: true
+
+Start node: Middle New Cornwall
+End node: Bangs Falls
+   Driving distance: 62.60 km
+   Straight-line distance: 36.54 km
+   Driving time: 1.26 hours
+   Road capacity: 704 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Bakers Settlement
+   Driving distance: 35.77 km
+   Straight-line distance: 28.91 km
+   Driving time: 0.64 hours
+   Road capacity: 738 cars per hour
+   Bidirectional: true
+
+Start node: Dublin Shore
+End node: Middlewood
+   Driving distance: 23.74 km
+   Straight-line distance: 16.81 km
+   Driving time: 0.42 hours
+   Road capacity: 605 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Indian Point
+   Driving distance: 46.81 km
+   Straight-line distance: 21.70 km
+   Driving time: 0.80 hours
+   Road capacity: 410 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Eastern Points
+   Driving distance: 29.20 km
+   Straight-line distance: 15.22 km
+   Driving time: 0.79 hours
+   Road capacity: 132 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Rapids
+   Driving distance: 62.24 km
+   Straight-line distance: 35.89 km
+   Driving time: 1.37 hours
+   Road capacity: 753 cars per hour
+   Bidirectional: true
+
+Start node: Dublin Shore
+End node: New Germany
+   Driving distance: 47.70 km
+   Straight-line distance: 41.96 km
+   Driving time: 0.82 hours
+   Road capacity: 678 cars per hour
+   Bidirectional: false
+
+Start node: Dublin Shore
+End node: Bangs Falls
+   Driving distance: 61.23 km
+   Straight-line distance: 35.00 km
+   Driving time: 1.25 hours
+   Road capacity: 472 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Middlewood
+   Driving distance: 29.01 km
+   Straight-line distance: 20.74 km
+   Driving time: 0.43 hours
+   Road capacity: 1315 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Indian Point
+   Driving distance: 38.34 km
+   Straight-line distance: 29.57 km
+   Driving time: 0.60 hours
+   Road capacity: 1139 cars per hour
+   Bidirectional: true
+
+Start node: Bakers Settlement
+End node: Eastern Points
+   Driving distance: 41.82 km
+   Straight-line distance: 37.96 km
+   Driving time: 0.77 hours
+   Road capacity: 464 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: Rapids
+   Driving distance: 53.77 km
+   Straight-line distance: 32.64 km
+   Driving time: 1.17 hours
+   Road capacity: 553 cars per hour
+   Bidirectional: false
+
+Start node: Bakers Settlement
+End node: New Germany
+   Driving distance: 31.33 km
+   Straight-line distance: 16.68 km
+   Driving time: 0.52 hours
+   Road capacity: 933 cars per hour
+   Bidirectional: true
+
+Start node: Bakers Settlement
+End node: Bangs Falls
+   Driving distance: 27.77 km
+   Straight-line distance: 19.75 km
+   Driving time: 0.66 hours
+   Road capacity: 605 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: Indian Point
+   Driving distance: 43.27 km
+   Straight-line distance: 32.54 km
+   Driving time: 0.63 hours
+   Road capacity: 861 cars per hour
+   Bidirectional: true
+
+Start node: Middlewood
+End node: Eastern Points
+   Driving distance: 45.86 km
+   Straight-line distance: 31.54 km
+   Driving time: 0.79 hours
+   Road capacity: 706 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: Rapids
+   Driving distance: 58.70 km
+   Straight-line distance: 43.21 km
+   Driving time: 1.20 hours
+   Road capacity: 795 cars per hour
+   Bidirectional: false
+
+Start node: Middlewood
+End node: New Germany
+   Driving distance: 45.13 km
+   Straight-line distance: 37.18 km
+   Driving time: 0.67 hours
+   Road capacity: 896 cars per hour
+   Bidirectional: true
+
+Start node: Middlewood
+End node: Bangs Falls
+   Driving distance: 55.08 km
+   Straight-line distance: 18.72 km
+   Driving time: 0.90 hours
+   Road capacity: 1172 cars per hour
+   Bidirectional: false
+
+Start node: Indian Point
+End node: Eastern Points
+   Driving distance: 27.62 km
+   Straight-line distance: 15.41 km
+   Driving time: 0.57 hours
+   Road capacity: 640 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: Rapids
+   Driving distance: 24.44 km
+   Straight-line distance: 15.08 km
+   Driving time: 0.83 hours
+   Road capacity: 297 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: New Germany
+   Driving distance: 47.37 km
+   Straight-line distance: 33.58 km
+   Driving time: 0.75 hours
+   Road capacity: 1015 cars per hour
+   Bidirectional: true
+
+Start node: Indian Point
+End node: Bangs Falls
+   Driving distance: 63.92 km
+   Straight-line distance: 45.48 km
+   Driving time: 1.21 hours
+   Road capacity: 647 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: Rapids
+   Driving distance: 43.81 km
+   Straight-line distance: 30.09 km
+   Driving time: 1.17 hours
+   Road capacity: 158 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: New Germany
+   Driving distance: 53.09 km
+   Straight-line distance: 46.56 km
+   Driving time: 0.93 hours
+   Road capacity: 754 cars per hour
+   Bidirectional: false
+
+Start node: Eastern Points
+End node: Bangs Falls
+   Driving distance: 66.63 km
+   Straight-line distance: 48.72 km
+   Driving time: 1.37 hours
+   Road capacity: 703 cars per hour
+   Bidirectional: true
+
+Start node: Rapids
+End node: New Germany
+   Driving distance: 62.38 km
+   Straight-line distance: 28.57 km
+   Driving time: 1.31 hours
+   Road capacity: 405 cars per hour
+   Bidirectional: true
+
+Start node: Rapids
+End node: Bangs Falls
+   Driving distance: 78.93 km
+   Straight-line distance: 51.71 km
+   Driving time: 1.77 hours
+   Road capacity: 547 cars per hour
+   Bidirectional: false
+
+Start node: New Germany
+End node: Bangs Falls
+   Driving distance: 55.78 km
+   Straight-line distance: 34.03 km
+   Driving time: 1.13 hours
+   Road capacity: 769 cars per hour
+   Bidirectional: false` },
   town: { name: "input.txt", label: "Town file (generator)", text: `Nearby towns and communities for input longitude -64.51882, latitude 44.37856:
 Source: OpenStreetMap contributors (openstreetmap.org)
 
@@ -2655,7 +3121,8 @@ const CASES = [
   { id: "initial", group: "Scenario files", name: "Initial scenario (A.1)", base: "initial", tests: "Baseline: 2,300 people, 2 shelters, no events." },
   { id: "dynamic", group: "Scenario files", name: "Dynamic scenario (A.2)", base: "dynamic", tests: "C-D closes and B-C halves at minute 30; zone G has no road at all." },
   { id: "stress", group: "Scenario files", name: "Stress test", base: "stress", tests: "A shelter closed from the start, another closes at 20, 100 new residents at 40, a road reopens at 60." },
-  { id: "town", group: "Scenario files", name: "Town file (generator)", base: "town", tests: "Real coordinates, 45 roads, 174k people for 4.3k beds: oversubscribed shelters." },
+  { id: "latest", group: "Scenario files", name: "Town file (latest generator)", base: "latest", tests: "Newest generator output: 10 towns, 45 links of which 25 are one-way, 3,109 people." },
+  { id: "town", group: "Scenario files", name: "Town file (earlier run)", base: "town", tests: "Real coordinates, 45 roads, 174k people for 4.3k beds: oversubscribed shelters." },
   { id: "cd-closed", group: "Road failures", name: "C-D closed from the start", base: "initial", extra: "EVENTS:\n0, Road C-D changes to Closed", tests: "A key road is lost before anyone leaves." },
   { id: "flash", group: "Road failures", name: "Flash flood mid-run", base: "initial", extra: "EVENTS:\n20, Road B-C changes to Closed\n25, Road A-C changes to Reduced (50%)\n45, Road B-C changes to Normal", tests: "Two roads fail mid-evacuation; one reopens." },
   { id: "b-closed", group: "Shelter failures", name: "Shelter B lost", base: "initial", extra: "CLOSED_SHELTERS: B", tests: "Most beds gone: places are shared between car evacuees and EMS." },
@@ -2860,7 +3327,7 @@ function lanePoint(a, b, f, side) {
   return { x: a.x + dx * f + (-dy / len) * 4 * side, y: a.y + dy * f + (dx / len) * 4 * side };
 }
 function legPoint(r, from, f) {
-  const road = plan.roads[r], side = from === road.a ? 1 : -1;
+  const road = plan.roads[r], side = road.oneWay ? 0 : from === road.a ? 1 : -1;
   return lanePoint(px(road.a), px(road.b), from === road.a ? f : 1 - f, side);
 }
 function roundRect(x, y, w, h, r) {
@@ -2888,8 +3355,8 @@ function draw() {
 
   plan.roads.forEach((road, r) => {
     const a = px(road.a), b = px(road.b), f = factorAt(road, t);
-    for (const side of [1, -1]) {
-      const from = side === 1 ? road.a : road.b, u = utilization(view.ch(r, from), t);
+    for (const side of road.oneWay ? [0] : [1, -1]) {
+      const from = side === -1 ? road.b : road.a, u = utilization(view.ch(r, from), t);
       const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
       ctx.lineWidth = 1.2 + (road.capacityVehHr / view.maxCap) * 3.5;
@@ -2897,6 +3364,14 @@ function draw() {
       ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [9, 4] : []);
       ctx.globalAlpha = f <= 0 ? 0.6 : u > 0.001 || f < 1 ? 1 : 0.7;
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    if (road.oneWay) {
+      // Arrowhead at 60% along the road, pointing from a to b.
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      const hx = a.x + dx * 0.6, hy = a.y + dy * 0.6;
+      ctx.beginPath(); ctx.moveTo(hx + ux * 6, hy + uy * 6);
+      ctx.lineTo(hx - ux * 4 - uy * 4, hy - uy * 4 + ux * 4); ctx.lineTo(hx - ux * 4 + uy * 4, hy - uy * 4 - ux * 4); ctx.closePath();
+      ctx.fillStyle = f <= 0 ? bad : css("--ink-2"); ctx.fill();
     }
     if (hiRoads.has(r)) {
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
@@ -3378,7 +3853,7 @@ function init() {
       if (best) {
         const road = plan.roads[best.r], f = factorAt(road, t), tm = Math.floor(t);
         const twoWay = view.used[2 * best.r][tm] > 0 && view.used[2 * best.r + 1][tm] > 0;
-        html = `<b>${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}%, ${road.travelMin} min<br>${twoWay ? "two-way this minute (50% each way)" : "one-way this minute (100%)"}<br>busiest direction: ${Math.round(Math.max(utilization(2 * best.r, t), utilization(2 * best.r + 1, t)) * 100)}% of capacity`;
+        html = `<b>${esc(road.id)}</b>${road.oneWay ? " (one-way)" : ""}<br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}%, ${road.travelMin} min<br>${road.oneWay ? "one-way road: always 100%" : twoWay ? "two-way this minute (50% each way)" : "one-way this minute (100%)"}<br>busiest direction: ${Math.round(Math.max(utilization(2 * best.r, t), utilization(2 * best.r + 1, t)) * 100)}% of capacity`;
       }
     }
     if (!html) { tip.style.display = "none"; return; }

@@ -1,53 +1,53 @@
-Nearby towns and communities for input longitude 44.37856, latitude 44.37856:
+Nearby towns and communities for input longitude -64.5188, latitude 44.3786:
 Source: OpenStreetMap contributors (openstreetmap.org)
 
-1. Новоникольский (hamlet)
-   Longitude: 44.360233
-   Latitude: 44.381115
-   Straight-line distance: 1.5 km
+1. Bridgewater (town)
+   Longitude: -64.5193946
+   Latitude: 44.3774134
+   Straight-line distance: 0.1 km
 
-2. Садовый (hamlet)
-   Longitude: 44.412491
-   Latitude: 44.391983
-   Straight-line distance: 3.1 km
+2. Huckleberry Point (locality)
+   Longitude: -64.4950619
+   Latitude: 44.3697465
+   Straight-line distance: 2.1 km
 
-3. Ольгино (village)
-   Longitude: 44.402715
-   Latitude: 44.3325957
-   Straight-line distance: 5.5 km
+3. High Head (locality)
+   Longitude: -64.4926524
+   Latitude: 44.3681005
+   Straight-line distance: 2.4 km
 
-4. Ольгино (village)
-   Longitude: 44.4060567
-   Latitude: 44.3286325
-   Straight-line distance: 6.0 km
+4. Marsh Point (locality)
+   Longitude: -64.4864292
+   Latitude: 44.3682499
+   Straight-line distance: 2.8 km
 
-5. Варениковское (village)
-   Longitude: 44.346584
-   Latitude: 44.461681
-   Straight-line distance: 9.6 km
+5. Cookville (village)
+   Longitude: -64.5364382
+   Latitude: 44.4006749
+   Straight-line distance: 2.8 km
 
-6. Варениковское (village)
-   Longitude: 44.3427569
-   Latitude: 44.46247
-   Straight-line distance: 9.8 km
+6. Wileville (village)
+   Longitude: -64.5549776
+   Latitude: 44.3717233
+   Straight-line distance: 3.0 km
 
-7. Никольское (village)
-   Longitude: 44.274918
-   Latitude: 44.429474
-   Straight-line distance: 10.0 km
+7. Oak Hill (village)
+   Longitude: -64.488891
+   Latitude: 44.3984156
+   Straight-line distance: 3.2 km
 
-8. Никольское (village)
-   Longitude: 44.2712197
-   Latitude: 44.4289372
-   Straight-line distance: 10.2 km
+8. Weagle Point (locality)
+   Longitude: -64.4775502
+   Latitude: 44.369146
+   Straight-line distance: 3.4 km
 
-9. Зелёная Роща (village)
-   Longitude: 44.435486
-   Latitude: 44.289864
-   Straight-line distance: 10.9 km
+9. Dayspring (village)
+   Longitude: -64.4718806
+   Latitude: 44.3783816
+   Straight-line distance: 3.7 km
 
-10. Зелёная Роща (village)
-   Longitude: 44.4416552
-   Latitude: 44.2915246
-   Straight-line distance: 10.9 km
+10. Hebbville (village)
+   Longitude: -64.5453646
+   Latitude: 44.3459493
+   Straight-line distance: 4.2 km
 

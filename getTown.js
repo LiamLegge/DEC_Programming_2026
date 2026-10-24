@@ -110,7 +110,7 @@ function normalizePlaces(elements, latitude, longitude, radiusKm) {
         .map(element => {
             const lat = element.lat ?? element.center?.lat;
             const lon = element.lon ?? element.center?.lon;
-            const name = element.tags?.name;
+            const name = element.tags?.["name:en"] || element.tags?.name;
 
             if (typeof name !== "string" || lat == null || lon == null) return null;
 
@@ -131,7 +131,7 @@ function normalizePlaces(elements, latitude, longitude, radiusKm) {
     const uniquePlaces = [];
     const seen = new Set();
     for (const place of places) {
-        const key = `${place.name.toLocaleLowerCase()}|${place.latitude.toFixed(5)}|${place.longitude.toFixed(5)}`;
+        const key = place.name.toLocaleLowerCase("en");
         if (!seen.has(key)) {
             seen.add(key);
             uniquePlaces.push(place);

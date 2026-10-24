@@ -73,7 +73,8 @@ bool isKnownKey(const std::string& key) {
     static const std::vector<std::string> keys = {
         "NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS", "POPULATION",
         "VEHICLE_OCCUPANCY", "IDEAL_EVACUATION_TIME", "IDEAL_TIME", "EVACUATION_POPULATION",
-        "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS"};
+        "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS", "CAR_ACCESS",
+        "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME"};
     return std::find(keys.begin(), keys.end(), key) != keys.end();
 }
 
@@ -115,7 +116,7 @@ std::vector<std::pair<std::string, double>> parsePairs(Scenario& sc, const std::
 }
 
 // Tries to read an event out of a "# - ..." comment line or an EVENTS: row.
-bool parseEventText(Scenario& sc, const std::string& text, int time, Event& ev) {
+bool parseEventText(const std::string& text, int time, Event& ev) {
     std::string u = upper(text);
     std::smatch m;
     ev.time = time;
@@ -156,7 +157,6 @@ bool parseEventText(Scenario& sc, const std::string& text, int time, Event& ev) 
         ev.label = "+" + m[2].str() + " people";
         return true;
     }
-    (void)sc;
     return false;
 }
 
@@ -220,7 +220,7 @@ Scenario parseScenario(const std::string& path) {
                 int t = commentEventTime;
                 if (std::regex_search(u, m, timeRe)) t = std::stoi(m[1].str());
                 Event ev;
-                if (parseEventText(sc, trim(body.substr(1)), t, ev)) sc.events.push_back(ev);
+                if (parseEventText(trim(body.substr(1)), t, ev)) sc.events.push_back(ev);
                 else sc.warnings.push_back("Could not interpret event comment: '" + body + "'");
             }
             continue;
@@ -259,6 +259,26 @@ Scenario parseScenario(const std::string& path) {
             } else if (key == "EVACUATION_POPULATION" || key == "TOTAL_POPULATION") {
                 double t;
                 if (toDouble(value, t)) sc.declaredTotal = std::llround(t);
+            } else if (key == "CAR_ACCESS") {
+                // Accepts "85%", "85" or "0.85".
+                double a;
+                if (toDouble(value, a) && a >= 0) {
+                    if (value.find('%') != std::string::npos || a > 1) a /= 100.0;
+                    sc.carAccess = std::min(1.0, a);
+                } else {
+                    sc.warnings.push_back("Invalid CAR_ACCESS '" + value + "'; using 85%.");
+                }
+            } else if (key == "EMS_VEHICLES_PER_SHELTER" || key == "EMS_VEHICLE_CAPACITY" || key == "EMS_LOAD_TIME") {
+                double v;
+                if (!toDouble(value, v) || v < 0) {
+                    sc.warnings.push_back("Invalid " + key + " '" + value + "'; using the default.");
+                } else if (key == "EMS_VEHICLES_PER_SHELTER") {
+                    sc.emsPerShelter = static_cast<int>(std::lround(v));
+                } else if (key == "EMS_VEHICLE_CAPACITY") {
+                    sc.emsCapacity = std::max(1, static_cast<int>(std::lround(v)));
+                } else {
+                    sc.emsLoadMin = static_cast<int>(std::lround(v));
+                }
             } else if (key == "CLOSED_SHELTERS") {
                 for (const std::string& n : split(value, ','))
                     if (upper(n) != "NONE") pendingClosed.push_back(n);
@@ -299,7 +319,7 @@ Scenario parseScenario(const std::string& path) {
             double t;
             Event ev;
             if (comma != std::string::npos && toDouble(line.substr(0, comma), t) &&
-                parseEventText(sc, trim(line.substr(comma + 1)), static_cast<int>(t), ev)) {
+                parseEventText(trim(line.substr(comma + 1)), static_cast<int>(t), ev)) {
                 sc.events.push_back(ev);
             } else {
                 sc.warnings.push_back("Could not read event line '" + line + "'; ignored.");

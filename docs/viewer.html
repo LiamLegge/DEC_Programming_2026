@@ -169,7 +169,7 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
       <h4>Left to the team</h4>
       <ul>
         <li>The algorithm, and how to weigh 7 objectives that pull against each other</li>
-        <li>Whether a road's capacity is per direction or shared</li>
+        <li>How a road's capacity splits between the two directions</li>
         <li>How time is modelled, and what "completion time" means</li>
         <li>Whether a zone may be split across routes and shelters</li>
         <li>What happens to vehicles already on a road when it closes</li>
@@ -253,18 +253,22 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
     <tbody>
       <tr><td>Time resolution</td><td>1-minute slots</td><td>5-minute slots, or continuous time</td><td>Matches the whole-minute travel times in the data. Finer is exact but slower; coarser rounds every trip up.</td></tr>
       <tr><td>Spreading hourly capacity</td><td><code>⌊r(t+1)/60⌋ − ⌊rt/60⌋</code> vehicles in minute <i>t</i></td><td>Fractional <code>r/60</code> per minute</td><td>Whole vehicles only, and any 60 consecutive minutes admit exactly the hourly rate (500/h → 8 or 9 per minute).</td></tr>
-      <tr><td>Road direction <small>(flag)</small></td><td>Each direction gets the full capacity</td><td><code>--shared-capacity</code>: both directions share it</td><td>Per direction suits two-lane roads; shared is conservative. Initial scenario: 73 vs 77 min.</td></tr>
+      <tr><td>Road direction</td><td>Decided per minute: one-way traffic gets 100% of capacity; if both directions are used in that minute, each gets 50%</td><td>Full capacity each way; one shared capacity; or fixed one-way/two-way designations per road</td><td>All roads treated the same. Outbound evacuation keeps 100% until an EMS van needs to drive in; that minute turns two-way. Realistic for a traffic-controlled evacuation, and the halves always add up to the road's capacity.</td></tr>
+      <tr><td>Who drives</td><td>85% of residents leave by car; the rest (rounded up per zone) wait for EMS</td><td>Everyone drives; a per-zone access rate</td><td>Models people without a car or unable to drive. Set by <code>CAR_ACCESS</code>. "Everyone has a car" in the results shows what it costs.</td></tr>
+      <tr><td>EMS fleet</td><td>2 vans × 10 seats at every shelter open at the start, 5 min to load</td><td>Buses; unlimited vehicles; vans at a depot</td><td>The fleet size usually sets the finish time; the EMS fleet bound shows how close we get. Set by the <code>EMS_*</code> keys.</td></tr>
+      <tr><td>EMS priority</td><td>EMS is planned first and gets road capacity first; cars use what is left</td><td>Cars first; one shared queue</td><td>EMS runs are the longest chain and serve the most vulnerable, so they decide completion. Cars barely slow down because vans are few.</td></tr>
+      <tr><td>EMS dispatch</td><td>The van free soonest goes to the waiting group it can reach earliest, loads as many as fit, and drops at the earliest-reachable shelter with room</td><td>Largest group first; fixed van-to-zone assignment; multi-stop runs</td><td>Simple and explainable; within a few percent of the fleet bound on the sample. Multi-stop runs could help when groups are small.</td></tr>
       <tr><td>Waiting</td><td>Vehicles may wait at a node for road space</td><td>No waiting; reject full roads</td><td>Keeps the time-dependent Dijkstra exact and models queuing. Ignores how many cars an intersection can physically hold.</td></tr>
       <tr><td>Who goes next</td><td>Whoever can reach a shelter <b>earliest</b></td><td>Largest zone first, most-at-risk first</td><td>The CCRP rule; it targets completion time. It has no notion of risk priority (e.g. a zone next to the fire).</td></tr>
       <tr><td>Splitting zones</td><td>Zones split freely across routes and shelters</td><td>One route per zone</td><td>Much better throughput, but more instructions for officials to relay. The report groups identical routes back together.</td></tr>
       <tr><td>People → vehicles</td><td>Round up per zone; split groups carry a proportional share</td><td>Round per split; fractional vehicles</td><td>Never under-counts vehicles; a zone's last car may be part-empty.</td></tr>
-      <tr><td>Residents at a shelter node</td><td>Shelter in place, up to its capacity</td><td>Evacuate them too</td><td>Uses no road capacity; Node B's 600 take 600 of Shelter B's 1,500 beds.</td></tr>
+      <tr><td>Residents at a shelter node</td><td>Shelter in place, up to its capacity (including people without a car)</td><td>Evacuate them too</td><td>Uses no road capacity; Node B's 600 take 600 of Shelter B's 1,500 beds.</td></tr>
       <tr><td>Congestion <small>(flag)</small></td><td>Hard caps only by default</td><td><code>--bpr</code>: <code>t₀·(1+0.15(v/c)⁴)</code> on last hour's load</td><td>Hard caps already respect the constraint exactly. BPR adds realism, but its estimate is approximate inside a greedy planner.</td></tr>
       <tr><td>When events are known <small>(flag)</small></td><td>Reactive: learned when they happen</td><td><code>--foresight</code>: all events known at t=0</td><td>Reactive is honest about real information; foresight shows the value of an early warning.</td></tr>
       <tr><td>What gets re-planned</td><td>Every trip leg not started by T</td><td>Only trips using the affected road</td><td>Simple and always consistent (freed capacity gets reused), but may reshuffle unaffected trips.</td></tr>
-      <tr><td>Cars on a road that closes</td><td>Allowed to finish that road</td><td>Turned back mid-road</td><td>Avoids "teleporting" cars; assumes closures leave time to clear the road.</td></tr>
+      <tr><td>Vehicles on a road that closes</td><td>Allowed to finish that road; an EMS van with passengers aboard is re-routed to a shelter with room</td><td>Turned back mid-road</td><td>Avoids "teleporting" vehicles; passengers are never dropped mid-route.</td></tr>
       <tr><td>Closing shelter</td><td>Keeps people inside and cars on their final road</td><td>Evict everyone</td><td>Realistic for a "stop admitting" order.</td></tr>
-      <tr><td>Measuring quality</td><td>Max-flow lower bound in every report</td><td>No benchmark</td><td>Lets us say "within X% of the best possible", which is strong evidence for the 35% optimization score.</td></tr>
+      <tr><td>Measuring quality</td><td>Lower bound in every report: the largest of car max-flow, longest car trip, longest EMS run, and total EMS van-minutes ÷ vans</td><td>No benchmark</td><td>Lets us say "within X% of the best possible" (2.4% on the initial scenario), which is strong evidence for the 35% optimization score.</td></tr>
       <tr><td>Input handling</td><td>Tolerant parser that notes every guess</td><td>Strict parser</td><td>The sample files contain inconsistencies (events only in comments, zone G with no roads, a trailing comma). New files may too.</td></tr>
     </tbody>
   </table></div>
@@ -273,14 +277,14 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
 <!-- =============================== IMPLEMENTATION =============================== -->
 <section id="implementation"><div class="wrap">
   <h2>How our implementation works</h2>
-  <p class="sub">Five C++ modules, about 1,100 lines. The pipeline runs top to bottom once per scenario file.</p>
+  <p class="sub">Five C++ modules, about 1,900 lines. The pipeline runs top to bottom once per scenario file.</p>
 
   <svg class="diagram" viewBox="0 0 1100 250" role="img" aria-label="Pipeline: input file to parser to planner to report, with max-flow analysis on the side">
     <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
     <rect class="box" x="10" y="40" width="150" height="70" rx="10"/><text x="85" y="70" text-anchor="middle">scenario.txt</text><text class="muted" x="85" y="90" text-anchor="middle">organizer input</text>
     <rect class="box" x="210" y="40" width="170" height="70" rx="10"/><text x="295" y="70" text-anchor="middle">parser.cpp</text><text class="muted" x="295" y="90" text-anchor="middle">tolerant reader → Scenario</text>
     <rect class="box hot" x="430" y="20" width="250" height="110" rx="10"/><text x="555" y="48" text-anchor="middle" style="font-weight:600">planner.cpp (CCRP)</text>
-    <text class="muted" x="555" y="70" text-anchor="middle">time-dependent Dijkstra</text><text class="muted" x="555" y="88" text-anchor="middle">reserve capacity per minute</text><text class="muted" x="555" y="106" text-anchor="middle">events → release → re-plan</text>
+    <text class="muted" x="555" y="70" text-anchor="middle">EMS dispatch first, then car CCRP</text><text class="muted" x="555" y="88" text-anchor="middle">per-minute 100% / 50+50% slots</text><text class="muted" x="555" y="106" text-anchor="middle">events → release → re-plan</text>
     <rect class="box" x="730" y="40" width="170" height="70" rx="10"/><text x="815" y="70" text-anchor="middle">report.cpp</text><text class="muted" x="815" y="90" text-anchor="middle">checks + formatting</text>
     <rect class="box" x="950" y="15" width="140" height="55" rx="10"/><text x="1020" y="40" text-anchor="middle">report.txt</text><text class="muted" x="1020" y="58" text-anchor="middle">required output</text>
     <rect class="box" x="950" y="85" width="140" height="55" rx="10"/><text x="1020" y="110" text-anchor="middle">plan.json</text><text class="muted" x="1020" y="128" text-anchor="middle">--json, for this viewer</text>
@@ -292,8 +296,10 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
 
   <div class="grid g2" style="margin-top:18px">
     <div>
-      <h3>The CCRP loop</h3>
-      <pre>pending = one group per populated node, ready at t=0
+      <h3>Order of planning</h3>
+      <p>Each zone splits into a car group (85%) and an EMS request (15%). <b>EMS is planned first</b>: the van free soonest drives empty to the waiting group it can reach earliest, loads up to 10 people, and drives to the earliest-reachable shelter with room. Its road slots are reserved before any car is routed. Then the cars run through CCRP on the remaining capacity.</p>
+      <h3>The CCRP loop (cars)</h3>
+      <pre>pending = one car group per populated node, ready at t=0
 while some group can still reach a shelter:
     for each pending group g:
         p[g] = earliest-arrival path from g's node, leaving
@@ -304,19 +310,20 @@ while some group can still reach a shelter:
                free slots on every road at the minute it's entered)
     reserve those slots, add the people to the shelter
     g*.vehicles -= flow   (drop the group once it's empty)</pre>
-      <p>The path search is Dijkstra where "distance" is <b>clock time</b>. Relaxing a road from node <i>u</i> at time <i>t</i> finds the first minute ≥ <i>t</i> with a free slot, so a full road means waiting, not failure. A road that is closed for good is skipped.</p>
+      <p>The path search is Dijkstra where "distance" is <b>clock time</b>. Relaxing a road from node <i>u</i> at time <i>t</i> finds the first minute ≥ <i>t</i> with a free slot, so a full road means waiting, not failure. A road that is closed for good is skipped. EMS vans use the same search.</p>
+      <p><b>Free slots in a minute:</b> if nobody uses the other direction, the full slot minus what's already reserved. If someone does, each side is held to its half, and a direction can only open up if the other is still within its half.</p>
     </div>
     <div>
       <h3>When an event fires at minute T</h3>
       <ol class="steps">
         <li><b>Apply it.</b> Change the road's capacity schedule from T on, close the shelter from T, or add a new group of people ready at T.</li>
         <li><b>Release the future.</b> Every reserved leg that starts at or after T is cancelled and its slots freed. Legs already under way are kept.</li>
-        <li><b>Re-queue.</b> Each affected group becomes pending again at the node it is at (or will reach) at T, so U-turns happen naturally.</li>
-        <li><b>Re-plan.</b> Run the same CCRP loop with the new conditions. Nothing before T is ever changed.</li>
+        <li><b>Re-queue.</b> Each car group becomes pending again where it is at T, so U-turns happen naturally. A van on its way to a pickup turns back and its people wait again; a van with passengers aboard keeps them and needs a new route to a shelter.</li>
+        <li><b>Re-plan.</b> Loaded vans first, then EMS dispatch, then cars. Nothing before T is ever changed.</li>
       </ol>
       <h3>Guarantees the report re-checks</h3>
       <ul>
-        <li>No road direction ever admits more vehicles in a minute than its slot capacity</li>
+        <li>No road direction ever admits more vehicles in a minute than its limit (full one-way, half two-way), and the two directions together never exceed the road's slot</li>
         <li>No leg enters a road while its condition is Closed</li>
         <li>No shelter receives more people than its capacity</li>
       </ul>
@@ -329,10 +336,10 @@ while some group can still reach a shelter:
     <tbody>
       <tr><td><code>src/model.h</code></td><td>Scenario, Road and Event structs; node and road lookups</td></tr>
       <tr><td><code>src/parser.cpp</code></td><td>Reads keys, the ROADS table, events in <code>#</code> comments or an <code>EVENTS:</code> block, conditions like <code>Reduced (50%)</code>; records every guess it makes</td></tr>
-      <tr><td><code>src/planner.cpp</code></td><td>Slot capacities, time-dependent Dijkstra, CCRP loop, event application, release and re-planning</td></tr>
-      <tr><td><code>src/maxflow.cpp</code></td><td>Dinic max-flow, min-cut roads, free-flow travel bound, combined lower bound</td></tr>
+      <tr><td><code>src/planner.cpp</code></td><td>Per-minute direction rule, time-dependent Dijkstra, EMS dispatch, car CCRP loop, event application, release and re-planning (cars and vans)</td></tr>
+      <tr><td><code>src/maxflow.cpp</code></td><td>Dinic max-flow for car traffic, min-cut roads, car trip bound, EMS run and fleet bounds, combined lower bound</td></tr>
       <tr><td><code>src/report.cpp</code></td><td>Groups convoys into route instructions, rolling 60-minute utilization, capacity checks, assumptions, and the JSON export</td></tr>
-      <tr><td><code>src/main.cpp</code></td><td>Command line: <code>evac file.txt [-o out.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]</code></td></tr>
+      <tr><td><code>src/main.cpp</code></td><td>Command line: <code>evac file.txt [-o out.txt] [--json plan.json] [--foresight] [--bpr]</code></td></tr>
     </tbody>
   </table></div>
 </div></section>
@@ -353,7 +360,7 @@ while some group can still reach a shelter:
         <h4>Options</h4>
         <label class="opt"><input type="checkbox" id="optForesight"><span>Foresight <small>Know every event at t=0 instead of reacting when it happens</small></span></label>
         <label class="opt"><input type="checkbox" id="optBpr"><span>BPR congestion <small>Roads slow down as they fill: t₀·(1+0.15(v/c)⁴)</small></span></label>
-        <label class="opt"><input type="checkbox" id="optShared"><span>Shared capacity <small>Both directions of a road share one capacity</small></span></label>
+        <p style="font-size:.78rem;color:var(--ink-3);margin:8px 0 0">Car access and the EMS fleet come from the scenario text: <code>CAR_ACCESS</code>, <code>EMS_VEHICLES_PER_SHELTER</code>, <code>EMS_VEHICLE_CAPACITY</code>, <code>EMS_LOAD_TIME</code>. Add or edit those lines and press Run.</p>
         <div class="row" style="margin-top:10px">
           <button class="primary" id="runBtn">Run planner</button>
           <label class="row" style="font-size:.82rem;cursor:pointer"><input type="file" id="jsonFile" accept=".json,application/json" style="display:none"><span style="text-decoration:underline">Load C++ plan.json</span></label>
@@ -372,7 +379,8 @@ while some group can still reach a shelter:
           <div><i style="background:var(--edge)"></i>idle road</div>
           <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>use in last 60 min</div>
           <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed / reduced</div>
-          <div>● convoy (size ∝ vehicles, colour = origin)</div>
+          <div>● car convoy (size ∝ cars, colour = origin)</div>
+          <div><span style="display:inline-block;width:10px;height:10px;border:2px solid var(--bad);vertical-align:middle;margin-right:4px"></span>EMS van (filled = loaded) · ⇄ two-way minute</div>
         </div>
       </div>
       <div class="transport">
@@ -385,7 +393,7 @@ while some group can still reach a shelter:
       <div class="ticks" id="ticks"></div>
       <div class="stats" id="stats"></div>
       <div class="narr" id="narr"></div>
-      <div class="chartbox panel"><h4>People in shelters (line) and vehicles on roads (area) over time</h4><canvas id="chart"></canvas></div>
+      <div class="chartbox panel"><h4>People in shelters (green), EMS rescues as % of EMS need (red dashes), cars on roads (area)</h4><canvas id="chart"></canvas></div>
 
       <div class="tabs" role="tablist">
         <button class="on" data-tab="steps">Planner steps</button>
@@ -411,7 +419,7 @@ while some group can still reach a shelter:
   <h2>Results across modes</h2>
   <p class="sub">Computed live in this page for every built-in scenario. The lower bound is the max-flow bound on the t=0 network, so the gap shows how close the greedy planner gets to the best any plan could do.</p>
   <div class="tablewrap"><table id="resultsTable"></table></div>
-  <p style="font-size:.88rem;color:var(--ink-2)">The case's own sample answer for the initial scenario is 145 minutes, and it uses a road (F-B) that doesn't exist in the network. The dynamic scenario can't reach 100% because zone G has no roads in the file; the report says so instead of hiding it.</p>
+  <p style="font-size:.88rem;color:var(--ink-2)">With 15% of residents relying on EMS, the vans set the finish time: cars are done long before. "4 vans per shelter" shows what a bigger fleet buys, and "Everyone has a car" shows the cost of the car-access assumption. The dynamic scenario can't reach 100% because zone G has no roads in the file; the report says so instead of hiding it.</p>
 </div></section>
 
 <!-- =============================== LIMITS =============================== -->
@@ -425,6 +433,8 @@ while some group can still reach a shelter:
       <li>No risk priority: a zone next to the fire isn't sent first</li>
       <li>Reactive mode re-plans unaffected trips too</li>
       <li>Hazardous roads lose capacity but not speed (unless BPR is on)</li>
+      <li>EMS runs make one pickup each; vans never combine two zones in a run</li>
+      <li>The direction rule flips per minute; real contraflow would switch less often</li>
     </ul></div>
     <div class="card"><h4>Improvements worth trying</h4><ul>
       <li>Merge fragments into a few staged instructions per zone</li>
@@ -433,6 +443,7 @@ while some group can still reach a shelter:
       <li>Contraflow: turn a two-way road into a one-way exit</li>
       <li>Small time-expanded LP to verify optimality on test files</li>
       <li>Phased departures to cut queueing at bottlenecks</li>
+      <li>Multi-stop EMS runs, or sizing the fleet from the EMS fleet bound</li>
     </ul></div>
   </div>
 </div></section>
@@ -452,7 +463,8 @@ const Engine = (() => {
   // ---------- parser.cpp ----------
   const KNOWN_KEYS = new Set(["NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS",
     "POPULATION", "VEHICLE_OCCUPANCY", "IDEAL_EVACUATION_TIME", "IDEAL_TIME", "EVACUATION_POPULATION",
-    "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS"]);
+    "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS", "CAR_ACCESS",
+    "EMS_VEHICLES_PER_SHELTER", "EMS_VEHICLE_CAPACITY", "EMS_LOAD_TIME"]);
 
   const splitList = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const toNum = (s) => { const v = parseFloat(String(s).trim()); return Number.isFinite(v) ? v : null; };
@@ -488,7 +500,15 @@ const Engine = (() => {
 
   function newScenario(name) {
     const sc = { name, nodes: [], index: new Map(), isShelter: [], capacity: [], closed: [], population: [],
-      occupancy: 2.5, idealTimeMin: -1, declaredTotal: -1, roads: [], events: [], warnings: [] };
+      occupancy: 2.5, idealTimeMin: -1, declaredTotal: -1, roads: [], events: [], warnings: [],
+      carAccess: 0.85, emsPerShelter: 2, emsCapacity: 10, emsLoadMin: 5 };
+    // People in a group who need an EMS pickup (rounded up).
+    sc.emsShare = (people) => {
+      const need = people * (1 - sc.carAccess);
+      let n = Math.trunc(need);
+      if (need - n > 1e-9) n++;
+      return n;
+    };
     sc.nodeId = (n, create) => {
       if (sc.index.has(n)) return sc.index.get(n);
       if (!create) return -1;
@@ -601,6 +621,18 @@ const Engine = (() => {
           const t = toNum(value); if (t !== null) sc.idealTimeMin = Math.round(t);
         } else if (key === "EVACUATION_POPULATION" || key === "TOTAL_POPULATION") {
           const t = toNum(value); if (t !== null) sc.declaredTotal = Math.round(t);
+        } else if (key === "CAR_ACCESS") {
+          let a = toNum(value);
+          if (a !== null && a >= 0) {
+            if (value.includes("%") || a > 1) a /= 100;
+            sc.carAccess = Math.min(1, a);
+          } else sc.warnings.push(`Invalid CAR_ACCESS '${value}'; using 85%.`);
+        } else if (key === "EMS_VEHICLES_PER_SHELTER" || key === "EMS_VEHICLE_CAPACITY" || key === "EMS_LOAD_TIME") {
+          const v = toNum(value);
+          if (v === null || v < 0) sc.warnings.push(`Invalid ${key} '${value}'; using the default.`);
+          else if (key === "EMS_VEHICLES_PER_SHELTER") sc.emsPerShelter = Math.round(v);
+          else if (key === "EMS_VEHICLE_CAPACITY") sc.emsCapacity = Math.max(1, Math.round(v));
+          else sc.emsLoadMin = Math.round(v);
         } else if (key === "CLOSED_SHELTERS") {
           splitList(value).forEach((n) => { if (n.toUpperCase() !== "NONE") pendingClosed.push(n); });
         } else if (key === "ROADS") section = "roads";
@@ -701,38 +733,61 @@ const Engine = (() => {
     }
   }
 
+  const fdiff = (rate, t) => Math.floor(rate * (t + 1) / 60 + 1e-9) - Math.floor(rate * t / 60 + 1e-9);
+
   class Planner {
     constructor(sc, opt) {
       this.sc = sc;
-      this.opt = Object.assign({ foresight: false, bpr: false, sharedCapacity: false, horizonMin: 7 * 24 * 60,
-        bprAlpha: 0.15, bprBeta: 4 }, opt);
+      this.opt = Object.assign({ foresight: false, bpr: false, horizonMin: 7 * 24 * 60, bprAlpha: 0.15, bprBeta: 4 }, opt);
       const n = sc.nodes.length, m = sc.roads.length;
       this.adj = Array.from({ length: n }, () => []);
       this.sched = sc.roads.map((r) => [[0, r.initialFactor]]);
       sc.roads.forEach((r, i) => { this.adj[r.a].push(i); this.adj[r.b].push(i); });
       this.closedFrom = sc.closed.map((c) => (c ? 0 : INF));
-      this.usage = Array.from({ length: this.opt.sharedCapacity ? m : 2 * m }, () => []);
+      this.usage = Array.from({ length: 2 * m }, () => []);
       this.shelterUsed = new Array(n).fill(0);
       this.pending = []; this.committed = []; this.trace = [];
+      // EMS vans are stationed at every shelter that is open at the start.
+      this.vans = []; this.vanNode = []; this.vanReady = [];
+      for (let i = 0; i < n; i++) {
+        if (!sc.isShelter[i] || sc.closed[i]) continue;
+        for (let k = 1; k <= sc.emsPerShelter; k++) { this.vans.push({ home: i, number: k }); this.vanNode.push(i); this.vanReady.push(0); }
+      }
+      this.vanRetired = this.vans.map(() => false);
+      this.vanBusy = this.vans.map(() => false);
+      this.requests = []; this.trips = [];
     }
-    channelOf(road, from) { return this.opt.sharedCapacity ? road : 2 * road + (from === this.sc.roads[road].a ? 0 : 1); }
-    roadOfChannel(ch) { return this.opt.sharedCapacity ? ch : ch >> 1; }
+    dirOf(road, from) { return from === this.sc.roads[road].a ? 0 : 1; }
+    channelOf(road, from) { return 2 * road + this.dirOf(road, from); }
+    roadOfChannel(ch) { return ch >> 1; }
     factorAt(road, t) {
       const s = this.sched[road];
       for (let k = s.length - 1; k >= 0; k--) if (s[k][0] <= t) return s[k][1];
       return s[0][1];
     }
-    slotCapacity(road, t) {
-      const rate = this.sc.roads[road].capacityVehHr * this.factorAt(road, t);
-      return Math.floor(rate * (t + 1) / 60 + 1e-9) - Math.floor(rate * t / 60 + 1e-9);
+    slotCapacity(road, t) { return fdiff(this.sc.roads[road].capacityVehHr * this.factorAt(road, t), t); }
+    halfSlot(road, dir, t) {
+      const h0 = fdiff(this.sc.roads[road].capacityVehHr * this.factorAt(road, t) / 2, t);
+      return dir === 0 ? h0 : this.slotCapacity(road, t) - h0;
     }
     used(ch, t) { const u = this.usage[ch]; return t >= 0 && t < u.length ? u[t] : 0; }
+    effectiveCapacity(ch, t) {
+      const road = ch >> 1, dir = ch % 2;
+      return this.used(2 * road + 1 - dir, t) > 0 ? this.halfSlot(road, dir, t) : this.slotCapacity(road, t);
+    }
+    freeSlots(road, from, t) {
+      const dir = this.dirOf(road, from), mine = this.used(2 * road + dir, t), other = this.used(2 * road + 1 - dir, t);
+      if (other === 0) return this.slotCapacity(road, t) - mine;
+      if (other > this.halfSlot(road, 1 - dir, t)) return 0;
+      return Math.max(0, this.halfSlot(road, dir, t) - mine);
+    }
     shelterOpenAt(node, t) { return t < this.closedFrom[node]; }
+    shelterRoom(s) { return this.sc.capacity[s] - this.shelterUsed[s]; }
     earliestEntry(road, from, t) {
-      const ch = this.channelOf(road, from), last = this.sched[road][this.sched[road].length - 1][0];
+      const last = this.sched[road][this.sched[road].length - 1][0];
       for (let k = t; k < this.opt.horizonMin; k++) {
         if (k >= last && this.factorAt(road, k) <= 0) return INF;
-        if (this.slotCapacity(road, k) - this.used(ch, k) > 0) return k;
+        if (this.freeSlots(road, from, k) > 0) return k;
       }
       return INF;
     }
@@ -740,31 +795,22 @@ const Engine = (() => {
       const t0 = this.sc.roads[road].travelMin;
       if (!this.opt.bpr) return t0;
       let vol = 0, cap = 0;
-      for (let k = Math.max(0, t - 59); k <= t; k++) { vol += this.used(ch, k); cap += this.slotCapacity(road, k); }
+      for (let k = Math.max(0, t - 59); k <= t; k++) { vol += this.used(ch, k); cap += this.effectiveCapacity(ch, k); }
       const ratio = cap > 0 ? vol / cap : 0;
       return Math.round(t0 * (1 + this.opt.bprAlpha * Math.pow(ratio, this.opt.bprBeta)));
     }
-    static peopleFor(c, v) { return v >= c.vehicles ? c.people : llround(v * c.people / c.vehicles); }
-    vehiclesShelterAccepts(s, c) {
-      const room = this.sc.capacity[s] - this.shelterUsed[s];
-      if (room <= 0) return 0;
-      if (c.people <= room) return c.vehicles;
-      let v = Math.floor(room * c.vehicles / c.people);
-      while (v > 0 && Planner.peopleFor(c, v) > room) v--;
-      return v;
-    }
-    findPath(c) {
+    earliestPath(from, ready, isTarget) {
       const n = this.sc.nodes.length, dist = new Array(n).fill(INF), pred = new Array(n);
       const pq = new MinHeap();
-      dist[c.node] = c.ready; pq.push([c.ready, c.node]);
+      dist[from] = ready; pq.push([ready, from]);
       while (pq.size) {
         const [t, u] = pq.pop();
         if (t > dist[u]) continue;
-        if (this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0) {
+        if (isTarget(u, t)) {
           const legs = [];
-          for (let v = u; v !== c.node; v = pred[v].from) legs.push(pred[v]);
+          for (let v = u; v !== from; v = pred[v].from) legs.push(pred[v]);
           legs.reverse();
-          return { arrival: t, shelter: u, legs };
+          return { arrival: t, target: u, legs };
         }
         for (const r of this.adj[u]) {
           const road = this.sc.roads[r], v = road.a === u ? road.b : road.a;
@@ -778,45 +824,124 @@ const Engine = (() => {
       }
       return null;
     }
+    reserve(legs, vehicles, sign = 1) {
+      for (const leg of legs) {
+        const u = this.usage[this.channelOf(leg.road, leg.from)];
+        while (u.length <= leg.enter) u.push(0);
+        u[leg.enter] += sign * vehicles;
+      }
+    }
+
+    // ----- cars -----
+    static peopleFor(c, v) { return v >= c.vehicles ? c.people : llround(v * c.people / c.vehicles); }
+    vehiclesShelterAccepts(s, c) {
+      const room = this.shelterRoom(s);
+      if (room <= 0) return 0;
+      if (c.people <= room) return c.vehicles;
+      let v = Math.floor(room * c.vehicles / c.people);
+      while (v > 0 && Planner.peopleFor(c, v) > room) v--;
+      return v;
+    }
     commit(idx, p, candidates) {
-      const c = this.pending[idx];
-      const sc = this.sc;
-      let flow = c.vehicles, limit = `the whole group (${c.vehicles} vehicles)`;
-      const accept = this.vehiclesShelterAccepts(p.shelter, c);
-      if (accept < flow) { flow = accept; limit = `room left in Shelter ${sc.nodes[p.shelter]}`; }
+      const c = this.pending[idx], sc = this.sc;
+      let flow = c.vehicles, limit = `the whole group (${c.vehicles} cars)`;
+      const accept = this.vehiclesShelterAccepts(p.target, c);
+      if (accept < flow) { flow = accept; limit = `room left in Shelter ${sc.nodes[p.target]}`; }
       for (const leg of p.legs) {
-        const free = this.slotCapacity(leg.road, leg.enter) - this.used(this.channelOf(leg.road, leg.from), leg.enter);
+        const free = this.freeSlots(leg.road, leg.from, leg.enter);
         if (free < flow) { flow = free; limit = `road ${sc.nodes[leg.from]}→${sc.nodes[leg.to]} in minute ${leg.enter} (${free} free slot${free === 1 ? "" : "s"})`; }
       }
       if (flow <= 0) return;
       const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow), legs: c.legs.concat(p.legs.map((l) => ({ ...l }))),
-        shelter: p.shelter, arrival: p.arrival };
-      for (const leg of p.legs) {
-        const u = this.usage[this.channelOf(leg.road, leg.from)];
-        while (u.length <= leg.enter) u.push(0);
-        u[leg.enter] += flow;
-      }
-      this.shelterUsed[p.shelter] += part.people;
+        shelter: p.target, arrival: p.arrival };
+      this.reserve(p.legs, flow);
+      this.shelterUsed[p.target] += part.people;
       this.committed.push(part);
-      this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.shelter, arrival: p.arrival,
+      this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.target, arrival: p.arrival,
         legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people, limit,
         candidates, waitingGroups: this.pending.length });
       c.vehicles -= flow; c.people -= part.people;
       if (c.vehicles <= 0 || c.people <= 0) this.pending.splice(idx, 1);
     }
-    planPending() {
+    planCars() {
       while (this.pending.length) {
-        let bestIdx = -1, best = null;
-        const candidates = [];
+        let bestIdx = -1, best = null, candidates = 0;
         for (let i = 0; i < this.pending.length; i++) {
-          const p = this.findPath(this.pending[i]);
-          if (p) candidates.push(p.arrival);
+          const c = this.pending[i];
+          const p = this.earliestPath(c.node, c.ready, (u, t) => this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0);
+          if (p) candidates++;
           if (p && (bestIdx < 0 || p.arrival < best.arrival)) { best = p; bestIdx = i; }
         }
         if (bestIdx < 0) break;
-        this.commit(bestIdx, best, candidates.length);
+        this.commit(bestIdx, best, candidates);
       }
     }
+
+    // ----- EMS -----
+    addPopulation(node, t, people) {
+      if (people <= 0) return;
+      const sc = this.sc, atShelter = sc.isShelter[node] && this.shelterOpenAt(node, t);
+      const ems = atShelter ? 0 : sc.emsShare(people), cars = people - ems;
+      if (cars > 0) this.pending.push({ origin: node, node, start: t, ready: t, people: cars,
+        vehicles: Math.ceil(cars / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+      if (ems > 0) this.requests.push({ node, ready: t, people: ems, blocked: false });
+    }
+    planEms() {
+      const sc = this.sc;
+      const shelterWithRoom = (need) => (u, t) => sc.isShelter[u] && this.shelterOpenAt(u, t) && this.shelterRoom(u) >= need;
+      for (const trip of this.trips) {
+        if (!trip.rerouting) continue;
+        trip.rerouting = false;
+        const p = this.earliestPath(trip.node, trip.ready, shelterWithRoom(trip.people));
+        if (!p) { trip.stranded = true; continue; }
+        this.reserve(p.legs, 1);
+        trip.outbound.push(...p.legs);
+        trip.shelter = p.target; trip.arrival = p.arrival;
+        this.shelterUsed[p.target] += trip.people;
+        this.vanBusy[trip.vehicle] = false; this.vanNode[trip.vehicle] = p.target; this.vanReady[trip.vehicle] = p.arrival;
+        this.trace.push({ kind: "emsReroute", vehicle: trip.vehicle, node: trip.node, people: trip.people, shelter: p.target,
+          arrival: p.arrival, legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) });
+      }
+      while (true) {
+        let v = -1;
+        for (let i = 0; i < this.vans.length; i++)
+          if (!this.vanRetired[i] && !this.vanBusy[i] && (v < 0 || this.vanReady[i] < this.vanReady[v])) v = i;
+        const anyWaiting = this.requests.some((r) => r.people > 0 && !r.blocked);
+        if (v < 0 || !anyWaiting) break;
+        const findRequest = (u, t) => {
+          let best = -1;
+          this.requests.forEach((r, i) => {
+            if (r.node === u && r.people > 0 && !r.blocked && r.ready <= t && (best < 0 || r.ready < this.requests[best].ready)) best = i;
+          });
+          return best;
+        };
+        const inb = this.earliestPath(this.vanNode[v], this.vanReady[v], (u, t) => findRequest(u, t) >= 0);
+        if (!inb) {
+          let next = INF;
+          for (const r of this.requests) if (r.people > 0 && !r.blocked && r.ready > this.vanReady[v]) next = Math.min(next, r.ready);
+          if (next < INF) this.vanReady[v] = next; else this.vanRetired[v] = true;
+          continue;
+        }
+        const req = findRequest(inb.target, inb.arrival);
+        const pickupDone = inb.arrival + sc.emsLoadMin;
+        const out = this.earliestPath(inb.target, pickupDone, shelterWithRoom(1));
+        if (!out) { this.requests[req].blocked = true; continue; }
+        const load = Math.min(sc.emsCapacity, this.requests[req].people, this.shelterRoom(out.target));
+        this.reserve(inb.legs, 1); this.reserve(out.legs, 1);
+        this.shelterUsed[out.target] += load;
+        this.requests[req].people -= load;
+        const waiting = this.requests[req].people + load;
+        this.trips.push({ vehicle: v, request: req, zone: inb.target, people: load, start: this.vanReady[v], inbound: inb.legs,
+          pickupStart: inb.arrival, pickupDone, outbound: out.legs, shelter: out.target, arrival: out.arrival,
+          rerouting: false, stranded: false, node: -1, ready: 0 });
+        this.trace.push({ kind: "ems", vehicle: v, from: this.vanNode[v], start: this.vanReady[v], zone: inb.target, waiting,
+          people: load, pickupStart: inb.arrival, pickupDone, shelter: out.target, arrival: out.arrival,
+          inbound: inb.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), outbound: out.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) });
+        this.vanNode[v] = out.target; this.vanReady[v] = out.arrival;
+      }
+    }
+
+    // ----- events -----
     applyEvent(ev, t, notes) {
       const sc = this.sc;
       if (ev.type === "road") {
@@ -834,8 +959,7 @@ const Engine = (() => {
       } else {
         const id = sc.nodeId(ev.target, false), people = Math.round(ev.value);
         if (id < 0 || people <= 0) return;
-        this.pending.push({ origin: id, node: id, start: t, ready: t, people,
-          vehicles: Math.ceil(people / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+        this.addPopulation(id, t, people);
         notes.push(`${people} additional people must leave ${ev.target}`);
       }
     }
@@ -847,8 +971,7 @@ const Engine = (() => {
         while (j < c.legs.length && c.legs[j].enter < t) j++;
         const shelterLost = c.legs.length === j && c.legs.length === 0 && c.arrival >= t && !this.shelterOpenAt(c.shelter, c.arrival);
         if (j === c.legs.length && !shelterLost) { keep.push(c); continue; }
-        for (let k = j; k < c.legs.length; k++)
-          this.usage[this.channelOf(c.legs[k].road, c.legs[k].from)][c.legs[k].enter] -= c.vehicles;
+        this.reserve(c.legs.slice(j), c.vehicles, -1);
         const arrivedAt = j > 0 ? c.legs[j - 1].exit : c.start;
         c.node = j < c.legs.length ? c.legs[j].from : c.shelter;
         c.ready = Math.max(arrivedAt, t);
@@ -860,14 +983,51 @@ const Engine = (() => {
       }
       this.committed = keep;
       for (const c of this.pending) c.ready = Math.max(c.ready, t);
-      return released;
+
+      let emsReleased = 0;
+      const keepTrips = [], placed = this.vans.map(() => false);
+      for (const trip of this.trips) {
+        if (trip.stranded) {
+          trip.stranded = false; trip.rerouting = true; trip.ready = Math.max(trip.ready, t);
+          placed[trip.vehicle] = true; this.vanBusy[trip.vehicle] = true;
+          keepTrips.push(trip); continue;
+        }
+        const nin = trip.inbound.length, nout = trip.outbound.length;
+        let cut = 0;
+        while (cut < nin + nout && (cut < nin ? trip.inbound[cut] : trip.outbound[cut - nin]).enter < t) cut++;
+        if (cut === nin + nout) { keepTrips.push(trip); continue; }
+        emsReleased++;
+        this.shelterUsed[trip.shelter] -= trip.people;
+        const loaded = cut >= nin && (nin > 0 || trip.pickupStart < t);
+        if (!loaded) {
+          if (cut < nin) this.reserve(trip.inbound.slice(cut), 1, -1);
+          this.reserve(trip.outbound, 1, -1);
+          this.requests[trip.request].people += trip.people;
+          if (!placed[trip.vehicle]) {
+            placed[trip.vehicle] = true;
+            this.vanNode[trip.vehicle] = cut < nin ? trip.inbound[cut].from : trip.zone;
+            this.vanReady[trip.vehicle] = Math.max(cut > 0 ? trip.inbound[cut - 1].exit : trip.start, t);
+          }
+        } else {
+          const k = cut - nin;
+          this.reserve(trip.outbound.slice(k), 1, -1);
+          trip.node = trip.outbound[k].from;
+          trip.ready = Math.max(k > 0 ? trip.outbound[k - 1].exit : trip.pickupDone, t);
+          trip.outbound.length = k;
+          trip.shelter = trip.arrival = -1;
+          trip.rerouting = true;
+          placed[trip.vehicle] = true; this.vanBusy[trip.vehicle] = true;
+          keepTrips.push(trip);
+        }
+      }
+      this.trips = keepTrips;
+      for (let v = 0; v < this.vans.length; v++) { this.vanReady[v] = Math.max(this.vanReady[v], t); this.vanRetired[v] = false; }
+      for (const r of this.requests) r.blocked = false;
+      return { released, emsReleased };
     }
     run() {
       const sc = this.sc;
-      sc.population.forEach((p, i) => {
-        if (p > 0) this.pending.push({ origin: i, node: i, start: 0, ready: 0, people: p,
-          vehicles: Math.ceil(p / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
-      });
+      sc.population.forEach((p, i) => this.addPopulation(i, 0, p));
       const logs = [], evs = sc.events;
       let e = 0;
       while (e < evs.length && (this.opt.foresight || evs[e].time <= 0)) {
@@ -875,32 +1035,42 @@ const Engine = (() => {
         this.applyEvent(evs[e], Math.max(0, evs[e].time), notes);
         for (const n of notes) {
           const text = n + (this.opt.foresight ? " (anticipated in plan)" : "");
-          logs.push({ time: evs[e].time, text, vehiclesReplanned: 0 });
-          this.trace.push({ kind: "event", time: evs[e].time, text, released: 0 });
+          logs.push({ time: evs[e].time, text, vehiclesReplanned: 0, emsTripsReplanned: 0 });
+          this.trace.push({ kind: "event", time: evs[e].time, text, released: 0, emsReleased: 0 });
         }
         e++;
       }
-      this.planPending();
+      this.planEms();
+      this.planCars();
       while (e < evs.length) {
         const t = evs[e].time, notes = [];
         while (e < evs.length && evs[e].time === t) this.applyEvent(evs[e++], t, notes);
-        const released = this.releaseFrom(t);
+        const { released, emsReleased } = this.releaseFrom(t);
         const text = notes.join("; ");
-        this.trace.push({ kind: "event", time: t, text, released });
-        this.planPending();
-        logs.push({ time: t, text, vehiclesReplanned: released });
+        this.trace.push({ kind: "event", time: t, text, released, emsReleased });
+        this.planEms();
+        this.planCars();
+        logs.push({ time: t, text, vehiclesReplanned: released, emsTripsReplanned: emsReleased });
       }
-      let completion = 0;
-      for (const c of this.committed) completion = Math.max(completion, c.arrival);
-      return { committed: this.committed, stranded: this.pending, shelterUsed: this.shelterUsed, events: logs, completionMin: completion };
+      let car = 0, ems = 0;
+      for (const c of this.committed) car = Math.max(car, c.arrival);
+      for (const tr of this.trips) ems = Math.max(ems, tr.arrival);
+      return { committed: this.committed, stranded: this.pending, emsVehicles: this.vans, emsTrips: this.trips,
+        emsLeft: this.requests.filter((r) => r.people > 0), shelterUsed: this.shelterUsed, events: logs,
+        carCompletionMin: car, emsCompletionMin: ems, completionMin: Math.max(car, ems) };
     }
   }
 
   // ---------- maxflow.cpp ----------
   function analyzeNetwork(sc, roadFactor, shelterOpen) {
     const n = sc.nodes.length, S = n, T = n + 1, BIG = 1e12;
-    const fa = { maxFlowVehHr: 0, cutRoads: [], vehicles: 0, flowBoundMin: 0, travelBoundMin: 0, lowerBoundMin: 0, unreachable: [] };
-    const mustTravel = sc.population.map((p, i) => Math.max(0, p - (sc.isShelter[i] && shelterOpen[i] ? sc.capacity[i] : 0)));
+    const fa = { maxFlowVehHr: 0, cutRoads: [], vehicles: 0, flowBoundMin: 0, travelBoundMin: 0, emsBoundMin: 0,
+      emsFleetBoundMin: 0, lowerBoundMin: 0, unreachable: [] };
+    const mustTravel = new Array(n).fill(0), needEms = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      if (sc.isShelter[i] && shelterOpen[i]) mustTravel[i] = Math.max(0, sc.population[i] - sc.capacity[i]);
+      else { needEms[i] = sc.emsShare(sc.population[i]); mustTravel[i] = sc.population[i] - needEms[i]; }
+    }
     const arcs = [], g = Array.from({ length: n + 2 }, () => []);
     const addArc = (u, v, cap, road) => { g[u].push(arcs.length); arcs.push({ to: v, cap, road }); g[v].push(arcs.length); arcs.push({ to: u, cap: 0, road }); };
     sc.roads.forEach((r, i) => {
@@ -942,82 +1112,118 @@ const Engine = (() => {
         if (id % 2 === 0 && a.road >= 0 && a.to < n && !seen[a.to] && !fa.cutRoads.includes(a.road)) fa.cutRoads.push(a.road);
       }
     }
+    let emsVanMinutes = 0;
     for (let src = 0; src < n; src++) {
-      if (mustTravel[src] <= 0) continue;
+      if (mustTravel[src] <= 0 && needEms[src] <= 0) continue;
       const dist = new Array(n).fill(Infinity), pq = new MinHeap();
       dist[src] = 0; pq.push([0, src]);
-      let best = Infinity;
       while (pq.size) {
         const [t, u] = pq.pop();
         if (t > dist[u]) continue;
-        if (u !== src && sc.isShelter[u] && shelterOpen[u] && sc.capacity[u] > 0) { best = t; break; }
         sc.roads.forEach((road, r) => {
           if (roadFactor[r] <= 0 || (road.a !== u && road.b !== u)) return;
           const v = road.a === u ? road.b : road.a;
           if (t + road.travelMin < dist[v]) { dist[v] = t + road.travelMin; pq.push([dist[v], v]); }
         });
       }
-      if (best === Infinity) fa.unreachable.push(src);
-      else { fa.travelBoundMin = Math.max(fa.travelBoundMin, best); fa.vehicles += Math.ceil(mustTravel[src] / sc.occupancy - 1e-9); }
+      let drop = Infinity, base = Infinity, anyShelter = Infinity;
+      for (let s = 0; s < n; s++) {
+        if (s === src || dist[s] === Infinity || !sc.isShelter[s]) continue;
+        if (shelterOpen[s] && sc.capacity[s] > 0) drop = Math.min(drop, dist[s]);
+        if (!sc.closed[s] && sc.emsPerShelter > 0) base = Math.min(base, dist[s]);
+        anyShelter = Math.min(anyShelter, dist[s]);
+      }
+      if (drop === Infinity || (needEms[src] > 0 && base === Infinity)) { fa.unreachable.push(src); continue; }
+      if (mustTravel[src] > 0) {
+        fa.travelBoundMin = Math.max(fa.travelBoundMin, drop);
+        fa.vehicles += Math.ceil(mustTravel[src] / sc.occupancy - 1e-9);
+      }
+      if (needEms[src] > 0) {
+        fa.emsBoundMin = Math.max(fa.emsBoundMin, base + sc.emsLoadMin + drop);
+        const runs = Math.floor((needEms[src] + sc.emsCapacity - 1) / sc.emsCapacity);
+        emsVanMinutes += runs * (anyShelter + sc.emsLoadMin + drop);
+      }
     }
+    let vans = 0;
+    for (let s = 0; s < n; s++) if (sc.isShelter[s] && !sc.closed[s]) vans += sc.emsPerShelter;
+    fa.emsFleetBoundMin = vans > 0 ? emsVanMinutes / vans : 0;
     fa.flowBoundMin = fa.maxFlowVehHr > 0 ? 60 * fa.vehicles / fa.maxFlowVehHr : 0;
-    fa.lowerBoundMin = Math.max(fa.flowBoundMin, fa.travelBoundMin);
+    fa.lowerBoundMin = Math.max(fa.flowBoundMin, fa.travelBoundMin, fa.emsBoundMin, fa.emsFleetBoundMin);
     return fa;
   }
 
   // ---------- main.cpp + report.cpp ----------
+  const legArr = (l) => [l.road, l.from, l.to, l.enter, l.exit];
+
   // Runs the whole pipeline and returns the plan in the `evac --json` shape.
-  function solve(text, name, options) {
+  function solve(text, name, options = {}) {
     const sc = parseScenario(text, name);
+    if (options.overrides) Object.assign(sc, options.overrides); // e.g. { carAccess: 1 } for comparisons
     const planner = new Planner(sc, options);
     const res = planner.run();
     const big = Math.floor(INF / 2); // "after every event", as INT_MAX / 8 in main.cpp
     const before = analyzeNetwork(sc, sc.roads.map((r) => r.initialFactor), sc.closed.map((c) => !c));
     const after = analyzeNetwork(sc, sc.roads.map((_, i) => planner.factorAt(i, big)), sc.nodes.map((_, i) => planner.shelterOpenAt(i, big)));
     const plan = {
-      source: "browser", scenario: sc.name, occupancy: sc.occupancy, options: { ...planner.opt },
+      source: "browser", scenario: sc.name, occupancy: sc.occupancy, carAccess: sc.carAccess,
+      ems: { perShelter: sc.emsPerShelter, capacity: sc.emsCapacity, loadMin: sc.emsLoadMin },
+      options: { foresight: planner.opt.foresight, bpr: planner.opt.bpr },
       nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], population: sc.population[i],
         closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i] })),
       roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin,
         schedule: planner.sched[i].map((s) => [...s]) })),
       events: res.events,
       convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
-        people: c.people, arrival: c.arrival, legs: c.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) })),
+        people: c.people, arrival: c.arrival, legs: c.legs.map(legArr) })),
       stranded: res.stranded.map((c) => ({ node: c.node, origin: c.origin, people: c.people })),
-      shelterUsed: res.shelterUsed, completionMin: res.completionMin,
-      lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr, cutRoads: before.cutRoads,
-      idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
+      emsVehicles: res.emsVehicles.map((v) => ({ home: v.home, number: v.number })),
+      emsTrips: res.emsTrips.map((t) => ({ vehicle: t.vehicle, zone: t.zone, people: t.people, start: t.start,
+        pickupStart: t.pickupStart, pickupDone: t.pickupDone, shelter: t.shelter, arrival: t.arrival, node: t.node,
+        inbound: t.inbound.map(legArr), outbound: t.outbound.map(legArr) })),
+      emsLeft: res.emsLeft.map((r) => ({ node: r.node, ready: r.ready, people: r.people })),
+      shelterUsed: res.shelterUsed, completionMin: res.completionMin, carCompletionMin: res.carCompletionMin,
+      emsCompletionMin: res.emsCompletionMin, lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr,
+      cutRoads: before.cutRoads, bounds: before, idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
     };
     plan.reportText = report(sc, planner, res, before, after);
     return plan;
   }
 
+  // Rounds to `d` decimals, half to even, matching C++ iostream fixed formatting.
+  function fixed(x, d) {
+    const k = Math.pow(10, d), s = x * k, f = Math.floor(s);
+    const r = s - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(s);
+    return (r / k).toFixed(d);
+  }
+
   function report(sc, planner, plan, before, after) {
     const n = sc.nodes.length, opt = planner.opt, RULE = "=".repeat(50);
-    // One decimal with round-half-to-even, matching C++ iostream formatting.
-    const pct = (x) => {
-      const s = 1000 * x, f = Math.floor(s);
-      const r = s - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(s);
-      return (r / 10).toFixed(1) + "%";
-    };
+    const pct = (x) => fixed(100 * x, 1) + "%";
     const range = (a, b) => (a === b ? `${a}` : `${a}-${b}`);
-    let evacuated = 0, remaining = 0;
-    const zoneTotal = new Array(n).fill(0);
-    plan.committed.forEach((c) => { evacuated += c.people; zoneTotal[c.origin] += c.people; });
-    plan.stranded.forEach((c) => { remaining += c.people; zoneTotal[c.origin] += c.people; });
+    const routeOf = (start, legs) => [sc.nodes[start], ...legs.map((l) => sc.nodes[l.to])].join("-");
+    const vanName = (v) => `${sc.nodes[v.home]}-${v.number}`;
 
-    // channel stats
+    let byCar = 0, inPlace = 0, byEms = 0, carsLeft = 0, emsLeft = 0, aboard = 0;
+    const zoneTotal = new Array(n).fill(0), emsPicked = new Array(n).fill(0), emsWaiting = new Array(n).fill(0);
+    for (const c of plan.committed) { if (c.legs.length) byCar += c.people; else inPlace += c.people; zoneTotal[c.origin] += c.people; }
+    for (const c of plan.stranded) { carsLeft += c.people; zoneTotal[c.origin] += c.people; }
+    for (const t of plan.emsTrips) { if (t.shelter >= 0) byEms += t.people; else aboard += t.people; zoneTotal[t.zone] += t.people; emsPicked[t.zone] += t.people; }
+    for (const r of plan.emsLeft) { emsLeft += r.people; zoneTotal[r.node] += r.people; emsWaiting[r.node] += r.people; }
+    const evacuated = byCar + inPlace + byEms, remaining = carsLeft + emsLeft + aboard, emsNeeded = byEms + aboard + emsLeft;
+
     const stats = [];
     for (let ch = 0; ch < planner.usage.length; ch++) {
-      const r = planner.roadOfChannel(ch), road = sc.roads[r];
-      const cs = { name: opt.sharedCapacity ? road.id : ch % 2 === 0 ? `${sc.nodes[road.a]}->${sc.nodes[road.b]}` : `${sc.nodes[road.b]}->${sc.nodes[road.a]}`,
-        vehicles: 0, peak: 0, peakStart: 0, over: 0 };
+      const r = ch >> 1, other = ch ^ 1, road = sc.roads[r];
+      const cs = { name: ch % 2 === 0 ? `${sc.nodes[road.a]}->${sc.nodes[road.b]}` : `${sc.nodes[road.b]}->${sc.nodes[road.a]}`,
+        vehicles: 0, peak: 0, peakStart: 0, over: 0, twoWay: 0 };
       const len = planner.usage[ch].length;
       if (len) {
         const span = len + 60, us = [0], cp = [0];
         for (let t = 0; t < span; t++) {
-          const u = planner.used(ch, t), c = planner.slotCapacity(r, t);
-          us.push(us[t] + u); cp.push(cp[t] + c); cs.vehicles += u; if (u > c) cs.over++;
+          const u = planner.used(ch, t), c = planner.effectiveCapacity(ch, t);
+          us.push(us[t] + u); cp.push(cp[t] + c); cs.vehicles += u;
+          if (u > c || u + planner.used(other, t) > planner.slotCapacity(r, t)) cs.over++;
+          if (u > 0 && planner.used(other, t) > 0) cs.twoWay++;
         }
         for (let k = 0; k + 60 <= span; k++) {
           const u = us[k + 60] - us[k], c = cp[k + 60] - cp[k];
@@ -1030,24 +1236,28 @@ const Engine = (() => {
     }
     const overloaded = stats.filter((s) => s.over > 0).length;
     let closedViol = 0;
-    plan.committed.forEach((c) => c.legs.forEach((l) => { if (planner.factorAt(l.road, l.enter) <= 0) closedViol++; }));
+    const countClosed = (legs) => legs.forEach((l) => { if (planner.factorAt(l.road, l.enter) <= 0) closedViol++; });
+    plan.committed.forEach((c) => countClosed(c.legs));
+    plan.emsTrips.forEach((t) => { countClosed(t.inbound); countClosed(t.outbound); });
     const shelterOver = plan.shelterUsed.some((u, i) => u > sc.capacity[i]);
 
     const L = [];
     L.push(RULE, "DEC 2026 EVACUATION ROUTING REPORT", RULE, `SCENARIO: ${sc.name}`);
     L.push(`PLANNING MODE: ${opt.foresight ? "Foresight (all events known in advance)" : "Reactive (events handled when they occur, unstarted trips re-planned)"}`);
     L.push(`VEHICLE OCCUPANCY: ${sc.occupancy} people/vehicle`);
+    L.push(`CAR ACCESS: ${Math.round(sc.carAccess * 100)}% drive themselves; ${emsNeeded} people wait for EMS`);
+    L.push(`EMS FLEET: ${plan.emsVehicles.length} vans (${sc.emsPerShelter} per open shelter), ${sc.emsCapacity} seats each, ${sc.emsLoadMin} min to load`);
     L.push(`STATUS: ${remaining === 0 ? "Completed Successful" : `Partial - ${remaining} people could not be evacuated`}`);
-    L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (last vehicle arrives at a shelter)`);
+    L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (cars done at min ${plan.carCompletionMin}, EMS done at min ${plan.emsCompletionMin})`);
     if (sc.idealTimeMin >= 0)
       L.push(`IDEAL EVACUATION TIME: ${sc.idealTimeMin} minutes (${plan.completionMin <= sc.idealTimeMin ? "met" : `exceeded by ${plan.completionMin - sc.idealTimeMin} minutes`})`);
-    L.push(`THEORETICAL LOWER BOUND (t=0 network): ${before.lowerBoundMin.toFixed(1)} minutes`);
-    L.push(`PEOPLE EVACUATED: ${evacuated} / ${evacuated + remaining}`, "");
+    L.push(`THEORETICAL LOWER BOUND (t=0 network): ${fixed(before.lowerBoundMin, 1)} minutes (car flow ${fixed(before.flowBoundMin, 1)}, longest car trip ${before.travelBoundMin}, longest EMS run ${before.emsBoundMin}, EMS fleet ${fixed(before.emsFleetBoundMin, 1)})`);
+    L.push(`PEOPLE EVACUATED: ${evacuated} / ${evacuated + remaining} (${byCar} by car, ${byEms} by EMS, ${inPlace} sheltered in place)`, "");
 
-    L.push("EVACUATION ASSIGNMENTS:");
+    L.push("CAR EVACUATION ASSIGNMENTS:");
     const groups = new Map();
     for (const c of plan.committed) {
-      const route = [sc.nodes[c.origin], ...c.legs.map((l) => sc.nodes[l.to])].join("-");
+      const route = routeOf(c.origin, c.legs);
       const key = `${String(c.origin).padStart(6, "0")}|${String(c.shelter).padStart(6, "0")}|${route}`;
       if (!groups.has(key)) groups.set(key, { origin: c.origin, shelter: c.shelter, route, vehicles: 0, people: 0, d0: 1e9, d1: -1, a0: 1e9, a1: -1, inPlace: false });
       const g = groups.get(key);
@@ -1064,9 +1274,28 @@ const Engine = (() => {
     }
     if (!keys.length) L.push("- None");
     L.push("");
+
+    L.push("EMS PICKUPS:");
+    for (let i = 0; i < n; i++)
+      if (emsPicked[i] + emsWaiting[i] > 0) L.push(`- Node ${sc.nodes[i]}: ${emsPicked[i]} of ${emsPicked[i] + emsWaiting[i]} people picked up`);
+    plan.emsVehicles.forEach((van, v) => {
+      const runs = plan.emsTrips.filter((t) => t.vehicle === v);
+      L.push(`- Van ${vanName(van)}: ${runs.length} run(s), ${runs.reduce((s, t) => s + t.people, 0)} people`);
+      for (const t of runs) {
+        const from = t.inbound.length ? t.inbound[0].from : t.zone;
+        let line = `    min ${t.start}: ${t.inbound.length ? routeOf(from, t.inbound) : "at " + sc.nodes[t.zone]} empty, load ${t.people} at ${sc.nodes[t.zone]} (min ${t.pickupStart}-${t.pickupDone}), `;
+        line += t.shelter >= 0 ? `${routeOf(t.zone, t.outbound)} to Shelter ${sc.nodes[t.shelter]}, arrive min ${t.arrival}`
+          : `STRANDED aboard at ${sc.nodes[t.node]} (no shelter with room reachable)`;
+        L.push(line);
+      }
+    });
+    if (!plan.emsVehicles.length) L.push("- No EMS vans (no open shelters or EMS_VEHICLES_PER_SHELTER is 0)");
+    L.push("");
+
     if (sc.events.length) {
       L.push("EVENTS AND RE-PLANNING:");
-      for (const e of plan.events) L.push(`- T=${e.time} min: ${e.text}${opt.foresight ? "" : ` (re-planned unstarted trips of ${e.vehiclesReplanned} vehicles)`}`);
+      for (const e of plan.events)
+        L.push(`- T=${e.time} min: ${e.text}${opt.foresight ? "" : ` (re-planned unstarted trips of ${e.vehiclesReplanned} cars and ${e.emsTripsReplanned} EMS runs)`}`);
       L.push("");
     }
     L.push("CAPACITY ANALYSIS:");
@@ -1075,9 +1304,9 @@ const Engine = (() => {
     L.push(overloaded === 0 ? `- All road capacities respected${peak ? ` (Peak utilization: Road ${peak.name} at ${pct(peak.peak)})` : ""}`
       : `- WARNING: ${overloaded} road direction(s) exceeded capacity`);
     L.push(`- Closed roads used: ${closedViol === 0 ? "None" : `${closedViol} leg(s)`}`);
-    L.push("- Road usage (vehicles, peak 60-minute utilization):");
+    L.push("- Road usage (vehicles incl. EMS, peak 60-minute utilization, minutes run two-way):");
     for (const s of stats) if (s.vehicles)
-      L.push(`    ${s.name.padEnd(8)}${String(s.vehicles).padStart(6)} veh   peak ${pct(s.peak).padStart(6)} (min ${s.peakStart}-${s.peakStart + 59})`);
+      L.push(`    ${s.name.padEnd(8)}${String(s.vehicles).padStart(6)} veh   peak ${pct(s.peak).padStart(6)} (min ${s.peakStart}-${s.peakStart + 59})   two-way ${s.twoWay} min`);
     for (let i = 0; i < n; i++) {
       if (!sc.isShelter[i]) continue;
       L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${sc.capacity[i]}${sc.capacity[i] > 0 ? ` (${pct(plan.shelterUsed[i] / sc.capacity[i])})` : ""}${sc.closed[i] ? " [closed]" : ""}`);
@@ -1096,20 +1325,26 @@ const Engine = (() => {
     L.push("", `REMAINING UNEVACUATED: ${remaining} people`);
     let room = 0;
     for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, sc.capacity[i] - plan.shelterUsed[i]);
-    const left = new Map();
-    plan.stranded.forEach((c) => left.set(c.node, (left.get(c.node) || 0) + c.people));
-    for (const [node, people] of [...left.entries()].sort((a, b) => a[0] - b[0])) {
-      const unreachable = after.unreachable.includes(node);
-      L.push(`- ${people} people at ${sc.nodes[node]}: ${room === 0 ? "no shelter space remains" : unreachable ? "no open road connects this node to an open shelter" : "no shelter with space is reachable in time"}`);
-    }
+    const reason = (node) => room === 0 ? "no shelter space remains"
+      : after.unreachable.includes(node) ? "no open road connects this node to an open shelter" : "no shelter with space is reachable in time";
+    const leftCars = new Map();
+    plan.stranded.forEach((c) => leftCars.set(c.node, (leftCars.get(c.node) || 0) + c.people));
+    for (const [node, people] of [...leftCars.entries()].sort((a, b) => a[0] - b[0])) L.push(`- ${people} car evacuees at ${sc.nodes[node]}: ${reason(node)}`);
+    for (let i = 0; i < n; i++)
+      if (emsWaiting[i] > 0) L.push(`- ${emsWaiting[i]} people waiting for EMS at ${sc.nodes[i]}: ${plan.emsVehicles.length ? reason(i) : "no EMS vans available"}`);
+    for (const t of plan.emsTrips)
+      if (t.shelter < 0) L.push(`- ${t.people} people aboard van ${vanName(plan.emsVehicles[t.vehicle])} at ${sc.nodes[t.node]}: no shelter with room is reachable`);
     L.push("", "MODEL ASSUMPTIONS:");
-    L.push(`- People are converted to vehicles at ${sc.occupancy} people/vehicle (rounded up per zone).`);
-    L.push(`- Roads are two-way; ${opt.sharedCapacity ? "both directions share one capacity." : "each direction has the full listed capacity."}`);
+    L.push(`- ${Math.round(sc.carAccess * 100)}% of residents leave by car at ${sc.occupancy} people/vehicle; the rest (rounded up per zone) wait for EMS.`);
+    L.push(`- EMS vans (${sc.emsPerShelter} per shelter open at the start, ${sc.emsCapacity} seats) take ${sc.emsLoadMin} min to load and are planned before cars, so they get road capacity first.`);
+    L.push("- Each EMS dispatch sends the van free soonest to the waiting group it can reach first.");
+    L.push("- All roads are two-way. In any minute a road used in one direction gives it 100% of capacity;");
+    L.push("  used in both directions, each direction gets 50%.");
     L.push("- Capacity (veh/hr x condition factor) is spread evenly over each hour in 1-minute slots.");
     L.push(`- Travel time is the listed free-flow time${opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load." : "; capacity limits are enforced by holding vehicles until road space is free."}`);
     L.push("- Residents already at an open shelter node shelter in place, up to its capacity.");
     L.push("- Shelters can be filled to 100% of their listed capacity.");
-    L.push("- Vehicles already on a road when it closes may finish that road.");
+    L.push("- Vehicles already on a road when it closes may finish that road; loaded EMS vans are re-routed.");
     L.push("- A closing shelter keeps the people already inside and those on their final road.", "");
     if (sc.warnings.length) { L.push("INPUT NOTES:"); sc.warnings.forEach((w) => L.push(`- ${w}`)); L.push(""); }
     L.push(RULE);
@@ -1225,44 +1460,56 @@ function layoutNodes(p) {
   return P.map((q) => ({ x: (q.x - x0) / (x1 - x0 || 1), y: (q.y - y0) / (y1 - y0 || 1) }));
 }
 
-// ---------- derived data ----------
+// ---------- capacity model (mirrors planner.cpp) ----------
 function factorAt(road, time) {
   const s = road.schedule;
   for (let k = s.length - 1; k >= 0; k--) if (s[k][0] <= time) return s[k][1];
   return s[0][1];
 }
-function slotCap(road, time) {
-  const rate = road.capacityVehHr * factorAt(road, time);
-  return Math.floor((rate * (time + 1)) / 60 + 1e-9) - Math.floor((rate * time) / 60 + 1e-9);
+const fdiff = (rate, time) => Math.floor((rate * (time + 1)) / 60 + 1e-9) - Math.floor((rate * time) / 60 + 1e-9);
+const fullSlot = (road, time) => fdiff(road.capacityVehHr * factorAt(road, time), time);
+function halfSlot(road, dir, time) {
+  const h0 = fdiff((road.capacityVehHr * factorAt(road, time)) / 2, time);
+  return dir === 0 ? h0 : fullSlot(road, time) - h0;
 }
 
 function derive(p) {
-  const shared = !!p.options.sharedCapacity;
-  const ch = (r, from) => (shared ? r : 2 * r + (from === p.roads[r].a ? 0 : 1));
+  const ch = (r, from) => 2 * r + (from === p.roads[r].a ? 0 : 1);
   const evTimes = p.events.map((e) => e.time);
   const endT = Math.max(p.completionMin, ...evTimes, 10) + 6;
-  const T = Math.ceil(endT) + 61;
-  const nch = shared ? p.roads.length : 2 * p.roads.length;
+  const T = Math.ceil(endT) + 61, M = Math.ceil(endT) + 1;
+  const nch = 2 * p.roads.length;
   const used = Array.from({ length: nch }, () => new Float64Array(T));
-  for (const c of p.convoys) for (const [r, from, , enter] of c.legs) if (enter < T) used[ch(r, from)][enter] += c.vehicles;
-  // Prefix sums for rolling 60-minute utilization.
+  const addLegs = (legs, n) => { for (const [r, from, , enter] of legs) if (enter < T) used[ch(r, from)][enter] += n; };
+  for (const c of p.convoys) addLegs(c.legs, c.vehicles);
+  for (const tr of p.emsTrips) { addLegs(tr.inbound, 1); addLegs(tr.outbound, 1); }
+  // Prefix sums for rolling 60-minute utilization against each direction's
+  // effective limit (full slot one-way, half slot two-way).
   const uPre = used.map((u) => { const a = new Float64Array(T + 1); for (let i = 0; i < T; i++) a[i + 1] = a[i] + u[i]; return a; });
   const cPre = Array.from({ length: nch }, (_, c) => {
-    const road = p.roads[shared ? c : c >> 1], a = new Float64Array(T + 1);
-    for (let i = 0; i < T; i++) a[i + 1] = a[i] + slotCap(road, i);
+    const road = p.roads[c >> 1], a = new Float64Array(T + 1);
+    for (let i = 0; i < T; i++) a[i + 1] = a[i] + (used[c ^ 1][i] > 0 ? halfSlot(road, c % 2, i) : fullSlot(road, i));
     return a;
   });
-  // Cumulative sheltered people and vehicles on roads, per minute.
-  const sheltered = new Float64Array(Math.ceil(endT) + 1), onRoad = new Float64Array(Math.ceil(endT) + 1);
+  // Per-minute totals for the chart and counters.
+  const sheltered = new Float64Array(M), onRoad = new Float64Array(M), emsDone = new Float64Array(M);
+  const addFrom = (arr, m0, v) => { for (let m = Math.max(0, m0); m < M; m++) arr[m] += v; };
   for (const c of p.convoys) {
-    for (let m = Math.max(0, c.arrival); m < sheltered.length; m++) sheltered[m] += c.people;
-    for (const [, , , enter, exit] of c.legs) for (let m = enter; m < exit && m < onRoad.length; m++) onRoad[m] += c.vehicles;
+    addFrom(sheltered, c.arrival, c.people);
+    for (const [, , , enter, exit] of c.legs) for (let m = enter; m < exit && m < M; m++) onRoad[m] += c.vehicles;
   }
-  const total = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0);
+  for (const tr of p.emsTrips) if (tr.shelter >= 0) { addFrom(sheltered, tr.arrival, tr.people); addFrom(emsDone, tr.arrival, tr.people); }
+  const emsAt = new Array(p.nodes.length).fill(0);
+  for (const tr of p.emsTrips) emsAt[tr.zone] += tr.people;
+  for (const r of p.emsLeft) emsAt[r.node] += r.people;
+  const emsTotal = emsAt.reduce((a, b) => a + b, 0);
+  const total = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0) + emsTotal;
   const origins = [...new Set(p.convoys.map((c) => c.origin).concat(p.stranded.map((c) => c.origin)))].sort((a, b) => a - b);
   const colorOf = {};
   origins.forEach((o, i) => { colorOf[o] = css(ZONE_VARS[i % ZONE_VARS.length]); });
-  return { shared, ch, endT, T, used, uPre, cPre, sheltered, onRoad, total, colorOf, maxOnRoad: Math.max(1, ...onRoad) };
+  const vanTrips = p.emsVehicles.map((_, v) => p.emsTrips.filter((tr) => tr.vehicle === v).sort((a, b) => a.start - b.start));
+  return { ch, endT, T, used, uPre, cPre, sheltered, onRoad, emsDone, emsAt, emsTotal, total, colorOf, vanTrips,
+    maxOnRoad: Math.max(1, ...onRoad) };
 }
 
 function utilization(c, time) {
@@ -1272,16 +1519,31 @@ function utilization(c, time) {
   return cap > 0 ? u / cap : u > 0 ? 1 : 0;
 }
 
-// Where is a convoy at time `time`?
-function convoyState(c, time) {
-  if (time < c.start) return { kind: "future" };
-  if (!c.legs.length) return time >= c.arrival ? { kind: "arrived" } : { kind: "wait", node: c.origin };
-  for (let i = 0; i < c.legs.length; i++) {
-    const [r, from, to, enter, exit] = c.legs[i];
+// Where is something that follows `legs` at `time`? (waiting at a node, or moving)
+function onLegs(legs, time) {
+  for (const [r, from, to, enter, exit] of legs) {
     if (time < enter) return { kind: "wait", node: from };
     if (time < exit) return { kind: "move", r, from, to, f: (time - enter) / Math.max(exit - enter, 1e-6) };
   }
-  return { kind: "arrived" };
+  return null;
+}
+function convoyState(c, time) {
+  if (time < c.start) return { kind: "future" };
+  if (!c.legs.length) return time >= c.arrival ? { kind: "arrived" } : { kind: "wait", node: c.origin };
+  return onLegs(c.legs, time) || { kind: "arrived" };
+}
+// Where is EMS van v at `time`, and is it carrying anyone?
+function vanState(v, time) {
+  const trips = view.vanTrips[v];
+  let park = plan.emsVehicles[v].home;
+  for (const tr of trips) {
+    if (time < tr.start) break;
+    if (tr.shelter >= 0 && time >= tr.arrival) { park = tr.shelter; continue; }
+    if (time < tr.pickupStart) return { ...(onLegs(tr.inbound, time) || { kind: "wait", node: tr.zone }), loaded: false, trip: tr };
+    if (time < tr.pickupDone) return { kind: "load", node: tr.zone, loaded: true, trip: tr };
+    return { ...(onLegs(tr.outbound, time) || { kind: "wait", node: tr.node >= 0 ? tr.node : tr.zone }), loaded: true, trip: tr };
+  }
+  return { kind: "park", node: park, loaded: false };
 }
 
 // ---------- drawing ----------
@@ -1303,26 +1565,41 @@ function heat(u) {
   if (u <= 0.001) return css("--edge");
   return u < 0.6 ? css("--good") : u < 0.9 ? css("--warn") : css("--bad");
 }
-
 function lanePoint(a, b, f, side) {
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-  const off = view.shared ? 0 : 5 * side;
-  return { x: a.x + dx * f + (-dy / len) * off, y: a.y + dy * f + (dx / len) * off };
+  return { x: a.x + dx * f + (-dy / len) * 5 * side, y: a.y + dy * f + (dx / len) * 5 * side };
+}
+function legPoint(r, from, f) {
+  const road = plan.roads[r], side = from === road.a ? 1 : -1;
+  return lanePoint(px(road.a), px(road.b), from === road.a ? f : 1 - f, side);
+}
+function drawVan(x, y, loaded) {
+  const s = 6;
+  ctx.fillStyle = loaded ? css("--bad") : css("--surface");
+  ctx.strokeStyle = css("--bad"); ctx.lineWidth = 2;
+  ctx.fillRect(x - s, y - s, 2 * s, 2 * s); ctx.strokeRect(x - s, y - s, 2 * s, 2 * s);
+  ctx.strokeStyle = loaded ? css("--surface") : css("--bad"); ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x + 3.5, y); ctx.moveTo(x, y - 3.5); ctx.lineTo(x, y + 3.5); ctx.stroke();
+}
+
+function selectedLegs() {
+  const s = selectedStep >= 0 ? plan.trace?.[selectedStep] : null;
+  if (!s) return [];
+  if (s.kind === "step" || s.kind === "emsReroute") return s.legs;
+  if (s.kind === "ems") return s.inbound.concat(s.outbound);
+  return [];
 }
 
 function draw() {
   if (!plan) return;
   ctx.clearRect(0, 0, W, H);
   const ink = css("--ink"), ink3 = css("--ink-3"), surface = css("--surface"), accent = css("--accent"), bad = css("--bad"), warn = css("--warn");
+  const hiRoads = new Set(selectedLegs().map((l) => l[0]));
 
-  // Highlighted path for the selected planner step.
-  const step = selectedStep >= 0 ? plan.trace?.[selectedStep] : null;
-  const hiRoads = new Set(step && step.kind === "step" ? step.legs.map((l) => l[0]) : []);
-
-  // Roads
+  // Roads: one lane per direction, coloured by use over the last hour.
   plan.roads.forEach((road, r) => {
     const a = px(road.a), b = px(road.b), f = factorAt(road, t);
-    for (const side of view.shared ? [0] : [1, -1]) {
+    for (const side of [1, -1]) {
       const from = side === 1 ? road.a : road.b;
       const u = utilization(view.ch(r, from), t);
       const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
@@ -1338,29 +1615,36 @@ function draw() {
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       ctx.lineWidth = 14; ctx.strokeStyle = accent; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // Label
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const label = f <= 0 ? `${road.id} CLOSED` : f < 1 ? `${road.id} ${Math.round(f * 100)}%` : `${road.id} · ${road.travelMin}m`;
+    const twoWay = view.used[2 * r][Math.floor(t)] > 0 && view.used[2 * r + 1][Math.floor(t)] > 0;
+    const label = f <= 0 ? `${road.id} CLOSED` : `${road.id}${f < 1 ? ` ${Math.round(f * 100)}%` : ` · ${road.travelMin}m`}${twoWay ? " ⇄" : ""}`;
     const w = ctx.measureText(label).width + 8;
     ctx.fillStyle = surface; ctx.globalAlpha = 0.85; ctx.fillRect(mx - w / 2, my - 8, w, 16); ctx.globalAlpha = 1;
-    ctx.fillStyle = f <= 0 ? bad : f < 1 ? warn : ink3; ctx.fillText(label, mx, my);
+    ctx.fillStyle = f <= 0 ? bad : f < 1 ? warn : twoWay ? accent : ink3; ctx.fillText(label, mx, my);
   });
 
-  // Convoys
-  const waiting = new Array(plan.nodes.length).fill(0), arrivedAt = new Array(plan.nodes.length).fill(0);
+  // Car convoys
+  const n = plan.nodes.length;
+  const waiting = new Array(n).fill(0), arrivedAt = new Array(n).fill(0);
   for (const c of plan.convoys) {
     const s = convoyState(c, t);
     if (s.kind === "wait") waiting[s.node] += c.people;
     else if (s.kind === "arrived") arrivedAt[c.shelter] += c.people;
     else if (s.kind === "move") {
-      const road = plan.roads[s.r], side = s.from === road.a ? 1 : -1;
-      const q = lanePoint(px(road.a), px(road.b), s.from === road.a ? s.f : 1 - s.f, side);
+      const q = legPoint(s.r, s.from, s.f);
       ctx.beginPath(); ctx.arc(q.x, q.y, 2.5 + Math.sqrt(c.vehicles) * 0.9, 0, Math.PI * 2);
       ctx.fillStyle = view.colorOf[c.origin]; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
     }
   }
-  for (const s of plan.stranded) if (t >= 0) waiting[s.node] += s.people;
+  for (const s of plan.stranded) waiting[s.node] += s.people;
+
+  // EMS: people still waiting for a pickup, and drop-offs so far.
+  const emsWaiting = view.emsAt.slice();
+  for (const tr of plan.emsTrips) {
+    if (t >= tr.pickupDone) emsWaiting[tr.zone] -= tr.people;
+    if (tr.shelter >= 0 && t >= tr.arrival) arrivedAt[tr.shelter] += tr.people;
+  }
 
   // Nodes
   plan.nodes.forEach((node, i) => {
@@ -1377,25 +1661,37 @@ function draw() {
       ctx.fillText(node.name, p.x, p.y - 5);
       ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = ink3;
       ctx.fillText(`${arrivedAt[i]}/${node.capacity}`, p.x, p.y + 10);
-      if (closed) { ctx.fillStyle = bad; ctx.font = "600 10px system-ui"; ctx.fillText("CLOSED", p.x, p.y - h / 2 - 8); }
-      else { ctx.fillStyle = ink3; ctx.font = "10px system-ui"; ctx.fillText("shelter", p.x, p.y - h / 2 - 8); }
+      ctx.fillStyle = closed ? bad : ink3; ctx.font = closed ? "600 10px system-ui" : "10px system-ui";
+      ctx.fillText(closed ? "CLOSED" : "shelter", p.x, p.y - h / 2 - 8);
     } else {
-      const r = 15;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
       ctx.fillStyle = surface; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = view.colorOf[i] || ink3; ctx.stroke();
       ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(node.name, p.x, p.y);
     }
-    if (waiting[i] > 0) {
+    let by = p.y + 26;
+    const badge = (label, fg, bg) => {
       ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center";
-      const label = `${Math.round(waiting[i])} waiting`, w = ctx.measureText(label).width + 10;
-      ctx.fillStyle = css("--accent-soft"); roundRect(p.x - w / 2, p.y + 26, w, 17, 8); ctx.fill();
-      ctx.fillStyle = accent; ctx.fillText(label, p.x, p.y + 35);
-    }
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = bg; roundRect(p.x - w / 2, by, w, 17, 8); ctx.fill();
+      ctx.fillStyle = fg; ctx.fillText(label, p.x, by + 9); by += 20;
+    };
+    if (waiting[i] > 0) badge(`${Math.round(waiting[i])} waiting to drive`, accent, css("--accent-soft"));
+    if (emsWaiting[i] > 0) badge(`${emsWaiting[i]} need EMS`, "#fff", bad);
   });
 
-  updateHud(waiting);
+  // EMS vans (drawn last so they sit on top). Parked vans line up beside their shelter.
+  const parked = new Array(n).fill(0);
+  plan.emsVehicles.forEach((_, v) => {
+    const s = vanState(v, t);
+    if (s.kind === "move") { const q = legPoint(s.r, s.from, s.f); drawVan(q.x, q.y, s.loaded); return; }
+    const p = px(s.node), k = parked[s.node]++;
+    const off = plan.nodes[s.node].shelter ? 34 : 22;
+    drawVan(p.x + off + k * 14, p.y - 14, s.loaded);
+  });
+
+  updateHud(waiting, emsWaiting);
 }
 
 function roundRect(x, y, w, h, r) {
@@ -1412,15 +1708,16 @@ function drawChart() {
   g.strokeStyle = css("--line"); g.lineWidth = 1; g.font = "10px system-ui"; g.fillStyle = css("--ink-3");
   for (const v of [0, 0.5, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, 2, Y(v) + 3); }
   for (let m = 0; m < n; m += n > 150 ? 30 : 15) g.fillText(`${m}`, X(m) - 6, h - 5);
-  // vehicles on road (area)
   g.beginPath(); g.moveTo(X(0), Y(0));
-  for (let m = 0; m < n; m++) g.lineTo(X(m), Y(view.onRoad[m] / view.maxOnRoad * 0.6));
+  for (let m = 0; m < n; m++) g.lineTo(X(m), Y((view.onRoad[m] / view.maxOnRoad) * 0.6));
   g.lineTo(X(n - 1), Y(0)); g.closePath(); g.fillStyle = css("--accent"); g.globalAlpha = 0.15; g.fill(); g.globalAlpha = 1;
-  // sheltered (line)
-  g.beginPath();
-  for (let m = 0; m < n; m++) { const v = view.total ? view.sheltered[m] / view.total : 0; m ? g.lineTo(X(m), Y(v)) : g.moveTo(X(m), Y(v)); }
-  g.strokeStyle = css("--good"); g.lineWidth = 2; g.stroke();
-  // lower bound + events + cursor
+  const line = (arr, tot, color, dash) => {
+    g.beginPath();
+    for (let m = 0; m < n; m++) { const v = tot ? arr[m] / tot : 0; m ? g.lineTo(X(m), Y(v)) : g.moveTo(X(m), Y(v)); }
+    g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
+  };
+  line(view.sheltered, view.total, css("--good"), []);
+  if (view.emsTotal) line(view.emsDone, view.emsTotal, css("--bad"), [5, 3]);
   if (plan.lowerBoundMin > 0 && plan.lowerBoundMin < n) {
     g.setLineDash([3, 3]); g.strokeStyle = css("--ink-3"); g.beginPath(); g.moveTo(X(plan.lowerBoundMin), Tp); g.lineTo(X(plan.lowerBoundMin), h - B); g.stroke(); g.setLineDash([]);
     g.fillStyle = css("--ink-3"); g.fillText("bound", X(plan.lowerBoundMin) + 3, Tp + 9);
@@ -1430,41 +1727,43 @@ function drawChart() {
 }
 
 // ---------- HUD / narration ----------
-function updateHud(waiting) {
-  const m = Math.min(Math.floor(t), view.sheltered.length - 1);
-  const sheltered = view.sheltered[Math.max(0, m)];
-  let moving = 0;
+function updateHud(waiting, emsWaiting) {
+  const m = Math.max(0, Math.min(Math.floor(t), view.sheltered.length - 1));
+  let moving = 0, vansOut = 0;
   for (const c of plan.convoys) if (convoyState(c, t).kind === "move") moving += c.vehicles;
-  const waitingPeople = waiting.reduce((a, b) => a + b, 0);
+  plan.emsVehicles.forEach((_, v) => { if (vanState(v, t).kind !== "park") vansOut++; });
+  const waitingPeople = waiting.reduce((a, b) => a + b, 0) + emsWaiting.reduce((a, b) => a + b, 0);
   $("clock").innerHTML = `t = ${t.toFixed(0)} <small>min</small>`;
   $("stats").innerHTML = [
-    [`${Math.round(sheltered)}`, `in shelters of ${view.total}`],
-    [`${moving}`, "vehicles on roads"],
+    [`${Math.round(view.sheltered[m])}`, `in shelters of ${view.total}`],
+    [`${moving}`, "cars on roads"],
+    [`${Math.round(view.emsDone[m])}/${view.emsTotal}`, `EMS rescued · ${vansOut}/${plan.emsVehicles.length} vans out`],
     [`${Math.round(waitingPeople)}`, "people waiting"],
-    [`${plan.completionMin}`, "plan completion (min)"],
+    [`${plan.completionMin}`, `done (cars ${plan.carCompletionMin}, EMS ${plan.emsCompletionMin})`],
     [`${plan.lowerBoundMin.toFixed(1)}`, "lower bound (min)"],
   ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
 
-  // Narrative: what is going on right now.
   const parts = [];
-  const recent = plan.events.filter((e) => e.time <= t && t - e.time < 12);
-  for (const e of recent)
-    parts.push(`<b style="color:var(--bad)">T=${e.time}:</b> ${esc(e.text)}${plan.options.foresight ? "" : ` · the planner cancelled every trip leg not yet started (${e.vehiclesReplanned} vehicles) and re-ran CCRP from where each group was.`}`);
+  for (const e of plan.events.filter((e) => e.time <= t && t - e.time < 12))
+    parts.push(`<b style="color:var(--bad)">T=${e.time}:</b> ${esc(e.text)}${plan.options.foresight ? "" : ` · every trip leg not yet started was cancelled (${e.vehiclesReplanned} cars, ${e.emsTripsReplanned ?? 0} EMS runs) and re-planned from where each vehicle was: EMS first, then cars.`}`);
   let busiest = null;
   plan.roads.forEach((road, r) => {
-    for (const from of view.shared ? [road.a] : [road.a, road.b]) {
+    for (const from of [road.a, road.b]) {
       const u = utilization(view.ch(r, from), t);
-      if (!busiest || u > busiest.u) busiest = { u, name: view.shared ? road.id : `${plan.nodes[from].name}→${plan.nodes[from === road.a ? road.b : road.a].name}` };
+      if (!busiest || u > busiest.u) busiest = { u, name: `${plan.nodes[from].name}→${plan.nodes[from === road.a ? road.b : road.a].name}` };
     }
   });
-  if (t < 0.5) parts.push("Everyone is at their origin. Press play: each dot is a convoy that the planner reserved road capacity for.");
-  else if (sheltered >= view.total - 0.5) parts.push("Everyone who can be reached is in a shelter.");
-  else if (busiest && busiest.u > 0.85) parts.push(`Road ${busiest.name} is near its limit (${Math.round(busiest.u * 100)}% of its capacity over the last hour). Convoys behind it wait at the node for a free slot instead of overloading it.`);
-  else if (waitingPeople > 0) parts.push(`${Math.round(waitingPeople)} people are waiting for road space; the planner has already scheduled when each group leaves.`);
-  if (plan.stranded.length && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${plan.stranded.reduce((s, c) => s + c.people, 0)} people could not be routed: see the report for why.</span>`);
+  if (t < 0.5) parts.push("Car owners wait at their origin; EMS vans (squares) set off from the shelters to the people without cars. Press play.");
+  else if (view.sheltered[m] >= view.total - 0.5) parts.push("Everyone who can be reached is in a shelter.");
+  else {
+    if (busiest && busiest.u > 0.85) parts.push(`Road ${busiest.name} is near its limit (${Math.round(busiest.u * 100)}% over the last hour). Vehicles behind it wait for a free slot instead of overloading it.`);
+    if (view.sheltered[m] - view.emsDone[m] >= view.total - view.emsTotal - 0.5 && view.emsDone[m] < view.emsTotal)
+      parts.push("All car evacuees are safe; the remaining time is EMS vans shuttling the people without cars. The fleet size, not the roads, now sets the finish time.");
+  }
+  const strandedPeople = plan.stranded.reduce((s, c) => s + c.people, 0) + plan.emsLeft.reduce((s, r) => s + r.people, 0);
+  if (strandedPeople && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${strandedPeople} people could not be reached: see the report for why.</span>`);
   $("narr").innerHTML = parts.join("<br>");
 
-  // Event banner
   const flash = plan.events.find((e) => e.time > 0 && t >= e.time && t - e.time < 6);
   $("banner").textContent = flash ? `T=${flash.time}: ${flash.text}` : "";
   $("banner").classList.toggle("show", !!flash);
@@ -1473,6 +1772,8 @@ function updateHud(waiting) {
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const vanName = (v) => `${plan.nodes[plan.emsVehicles[v].home].name}-${plan.emsVehicles[v].number}`;
+const routeStr = (start, legs) => [plan.nodes[start].name, ...legs.map((l) => plan.nodes[l[2]].name)].join("→");
 
 // ---------- tabs: steps, report, assignments ----------
 function fillPanels() {
@@ -1484,16 +1785,20 @@ function fillPanels() {
     $("stepPlay").disabled = false;
     let k = 0;
     tr.innerHTML = plan.trace.map((s, i) => {
-      if (s.kind === "event") return `<div class="ev" data-i="${i}"><span class="k">T=${s.time}</span><span>⚠ ${esc(s.text)} — ${s.released} vehicles' unstarted trips released</span></div>`;
+      if (s.kind === "event") return `<div class="ev" data-i="${i}"><span class="k">T=${s.time}</span><span>⚠ ${esc(s.text)} — unstarted legs of ${s.released} cars and ${s.emsReleased} EMS runs released</span></div>`;
       k++;
+      if (s.kind === "ems")
+        return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> van ${esc(vanName(s.vehicle))}: ${esc(routeStr(s.from, s.inbound))}, load ${s.people} at ${esc(plan.nodes[s.zone].name)}, → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
+      if (s.kind === "emsReroute")
+        return `<div data-i="${i}"><span class="k">#${k}</span><span><b style="color:var(--bad)">EMS</b> van ${esc(vanName(s.vehicle))} re-routed with ${s.people} aboard → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
       const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join("→");
-      return `<div data-i="${i}"><span class="k">#${k}</span><span>${s.vehicles} veh from ${plan.nodes[s.origin].name}: ${s.legs.length ? route : "shelter in place"} → <b>${plan.nodes[s.shelter].name}</b> at t=${s.arrival}</span></div>`;
+      return `<div data-i="${i}"><span class="k">#${k}</span><span>${s.vehicles} cars from ${esc(plan.nodes[s.origin].name)}: ${s.legs.length ? esc(route) : "shelter in place"} → <b>${esc(plan.nodes[s.shelter].name)}</b> at t=${s.arrival}</span></div>`;
     }).join("");
   }
   $("stepDetail").textContent = "Select a step to see why the planner made it.";
   $("reportText").textContent = plan.reportText || "This plan came from the C++ program; its report is the .txt file written next to plan.json.";
 
-  // Assignment summary grouped like the report.
+  // Car groups, grouped like the report, then EMS runs per van.
   const groups = new Map();
   for (const c of plan.convoys) {
     const route = [plan.nodes[c.origin].name, ...c.legs.map((l) => plan.nodes[l[2]].name)].join("-");
@@ -1504,9 +1809,15 @@ function fillPanels() {
     groups.set(key, g);
   }
   const rows = [...groups.values()].sort((a, b) => a.origin - b.origin || b.ppl - a.ppl);
-  $("assignTable").innerHTML = `<thead><tr><th>From</th><th>To shelter</th><th>Route</th><th class="num">Vehicles</th><th class="num">People</th><th class="num">First departs</th><th class="num">Last arrives</th></tr></thead><tbody>` +
+  let html = `<thead><tr><th>From</th><th>To shelter</th><th>Route</th><th class="num">Cars</th><th class="num">People</th><th class="num">First departs</th><th class="num">Last arrives</th></tr></thead><tbody>` +
     rows.map((g) => `<tr><td><span style="color:${view.colorOf[g.origin]}">●</span> ${esc(plan.nodes[g.origin].name)}</td><td>${esc(plan.nodes[g.shelter].name)}</td><td>${esc(g.route)}</td><td class="num">${g.veh}</td><td class="num">${g.ppl}</td><td class="num">${g.d0}</td><td class="num">${g.a1}</td></tr>`).join("") +
-    plan.stranded.map((s) => `<tr><td>${esc(plan.nodes[s.node].name)}</td><td colspan="3" style="color:var(--bad)">not reachable</td><td class="num">${s.people}</td><td></td><td></td></tr>`).join("") + "</tbody>";
+    plan.stranded.map((s) => `<tr><td>${esc(plan.nodes[s.node].name)}</td><td colspan="3" style="color:var(--bad)">not reachable by car</td><td class="num">${s.people}</td><td></td><td></td></tr>`).join("");
+  html += `<tr><th colspan="7">EMS runs (people without a car)</th></tr>`;
+  plan.emsTrips.forEach((tr) => {
+    html += `<tr><td><span style="color:var(--bad)">■</span> Van ${esc(vanName(tr.vehicle))}</td><td>${tr.shelter >= 0 ? esc(plan.nodes[tr.shelter].name) : "<span style='color:var(--bad)'>stranded</span>"}</td><td>${esc(routeStr(tr.inbound.length ? tr.inbound[0][1] : tr.zone, tr.inbound))} (empty) · load at ${esc(plan.nodes[tr.zone].name)} · ${esc(routeStr(tr.zone, tr.outbound))}</td><td class="num">1</td><td class="num">${tr.people}</td><td class="num">${tr.start}</td><td class="num">${tr.shelter >= 0 ? tr.arrival : "—"}</td></tr>`;
+  });
+  html += plan.emsLeft.map((r) => `<tr><td>${esc(plan.nodes[r.node].name)}</td><td colspan="3" style="color:var(--bad)">no EMS pickup possible</td><td class="num">${r.people}</td><td></td><td></td></tr>`).join("");
+  $("assignTable").innerHTML = html + "</tbody>";
 }
 
 function selectStep(i, jump = true) {
@@ -1515,16 +1826,27 @@ function selectStep(i, jump = true) {
   const el = document.querySelector(`#trace div[data-i="${i}"]`);
   if (el) el.scrollIntoView({ block: "nearest" });
   const s = plan.trace[i];
+  const N = (k) => esc(plan.nodes[k].name);
   if (s.kind === "event") {
-    $("stepDetail").innerHTML = `<b>Event at minute ${s.time}.</b> ${esc(s.text)}.<br>Every reserved road slot from minute ${s.time} on is freed. The ${s.released} vehicles involved go back in the queue at the node they'll be at when the event happens, and the loop continues with the new road and shelter conditions.`;
+    $("stepDetail").innerHTML = `<b>Event at minute ${s.time}.</b> ${esc(s.text)}.<br>Every reserved road slot from minute ${s.time} on is freed. ${s.released} cars and ${s.emsReleased} EMS runs go back in the queue at the node they'll be at when the event happens (loaded vans keep their passengers). The planner then runs again with the new conditions: EMS first, then cars.`;
     if (jump) { t = s.time; draw(); }
+    return;
+  }
+  if (s.kind === "ems") {
+    $("stepDetail").innerHTML = `<b>EMS dispatch.</b> Van ${esc(vanName(s.vehicle))} was the first van free (at ${N(s.from)}, minute ${s.start}). The waiting group it could reach soonest was at <b>${N(s.zone)}</b> (${s.waiting} people waiting), reached at minute ${s.pickupStart} via ${esc(routeStr(s.from, s.inbound))}.<br>It loads <b>${s.people}</b> people (the smallest of its ${plan.ems?.capacity ?? "10"} seats, the people waiting, and the room at the shelter) until minute ${s.pickupDone}, then drives ${esc(routeStr(s.zone, s.outbound))} to the earliest-reachable shelter with room, <b>${N(s.shelter)}</b>, arriving at minute ${s.arrival}.<br>EMS is planned before cars, so these road slots are reserved first; a van driving against the outbound flow makes that minute two-way (50% each way).`;
+    if (jump) { t = s.start; draw(); }
+    return;
+  }
+  if (s.kind === "emsReroute") {
+    $("stepDetail").innerHTML = `<b>Loaded van re-routed.</b> An event cancelled the rest of van ${esc(vanName(s.vehicle))}'s trip while it had ${s.people} people aboard. From ${N(s.node)} it now takes the earliest route to a shelter with room for all of them: <b>${N(s.shelter)}</b> at minute ${s.arrival}.`;
+    if (jump) { t = s.legs.length ? s.legs[0][3] : s.arrival; draw(); }
     return;
   }
   const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join(" → ");
   const legs = s.legs.map((l) => `${plan.nodes[l[1]].name}→${plan.nodes[l[2]].name} enter min ${l[3]}, exit ${l[4]}`).join("; ");
   $("stepDetail").innerHTML = s.legs.length
-    ? `<b>${s.waitingGroups} group(s) were waiting</b>; ${s.candidates} could still reach a shelter. The group from <b>${esc(plan.nodes[s.origin].name)}</b> (now at ${esc(plan.nodes[s.node].name)}, ready at minute ${s.ready}) had the <b>earliest possible arrival</b>: Shelter ${esc(plan.nodes[s.shelter].name)} at minute ${s.arrival} via ${esc(route)}.<br>Legs: ${esc(legs)}.<br>It sends <b>${s.vehicles} vehicles (${s.people} people)</b>; the amount was limited by ${esc(s.limit)}. Those slots are now reserved, so the next search sees less room on this path.`
-    : `<b>${esc(plan.nodes[s.origin].name)} is itself a shelter</b>, so ${s.people} residents shelter in place at minute ${s.arrival} without using any road (limited by ${esc(s.limit)}).`;
+    ? `<b>${s.waitingGroups} car group(s) were waiting</b>; ${s.candidates} could still reach a shelter. The group from <b>${N(s.origin)}</b> (now at ${N(s.node)}, ready at minute ${s.ready}) had the <b>earliest possible arrival</b>: Shelter ${N(s.shelter)} at minute ${s.arrival} via ${esc(route)}.<br>Legs: ${esc(legs)}.<br>It sends <b>${s.vehicles} cars (${s.people} people)</b>; the amount was limited by ${esc(s.limit)}. Those slots are now reserved, so the next search sees less room on this path.`
+    : `<b>${N(s.origin)} is itself a shelter</b>, so ${s.people} residents shelter in place at minute ${s.arrival} without using any road (limited by ${esc(s.limit)}).`;
   if (jump) { t = s.legs.length ? s.legs[0][3] : s.arrival; draw(); }
 }
 
@@ -1545,9 +1867,10 @@ function setPlan(p) {
 function runPlanner() {
   $("err").textContent = "";
   try {
-    const name = $("preset").value.startsWith("Custom") ? "custom.txt" : ({ "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt" }[$("preset").value] || "stress.txt");
-    const p = Engine.solve($("scenarioText").value, name, {
-      foresight: $("optForesight").checked, bpr: $("optBpr").checked, sharedCapacity: $("optShared").checked });
+    const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
+      "Stress test (closures, new residents)": "stress.txt" };
+    const p = Engine.solve($("scenarioText").value, names[$("preset").value] || "custom.txt",
+      { foresight: $("optForesight").checked, bpr: $("optBpr").checked });
     setPlan(p);
   } catch (e) {
     $("err").textContent = "Could not plan: " + e.message;
@@ -1567,13 +1890,21 @@ function frame(now) {
 
 // ---------- results table ----------
 function buildResults() {
-  const modes = [["Reactive", {}], ["Foresight", { foresight: true }], ["Reactive + BPR", { bpr: true }], ["Shared capacity", { sharedCapacity: true }]];
-  let html = `<thead><tr><th>Scenario</th><th>Mode</th><th class="num">Completion (min)</th><th class="num">Lower bound</th><th class="num">Gap</th><th class="num">Evacuated</th><th>Bottleneck (t=0)</th></tr></thead><tbody>`;
+  const modes = [
+    ["Reactive (default)", {}],
+    ["Foresight", { foresight: true }],
+    ["Reactive + BPR", { bpr: true }],
+    ["4 vans per shelter", { overrides: { emsPerShelter: 4 } }],
+    ["Everyone has a car", { overrides: { carAccess: 1 } }],
+  ];
+  let html = `<thead><tr><th>Scenario</th><th>Mode</th><th class="num">Done (min)</th><th class="num">Cars done</th><th class="num">EMS done</th><th class="num">Lower bound</th><th class="num">Gap</th><th class="num">Evacuated</th></tr></thead><tbody>`;
   for (const [name, text] of Object.entries(PRESETS)) for (const [mode, opt] of modes) {
     const p = Engine.solve(text, name, opt);
-    const ev = p.convoys.reduce((s, c) => s + c.people, 0), tot = ev + p.stranded.reduce((s, c) => s + c.people, 0);
+    const ev = p.convoys.reduce((s, c) => s + c.people, 0) + p.emsTrips.reduce((s, x) => s + (x.shelter >= 0 ? x.people : 0), 0);
+    const tot = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0) +
+      p.emsTrips.reduce((s, x) => s + x.people, 0) + p.emsLeft.reduce((s, r) => s + r.people, 0);
     const gap = p.lowerBoundMin > 0 ? `+${Math.round((p.completionMin / p.lowerBoundMin - 1) * 100)}%` : "—";
-    html += `<tr><td>${esc(name)}</td><td>${mode}</td><td class="num">${p.completionMin}</td><td class="num">${p.lowerBoundMin.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${ev} / ${tot}</td><td>${p.cutRoads.map((r) => p.roads[r].id).join(", ")}</td></tr>`;
+    html += `<tr><td>${esc(name)}</td><td>${mode}</td><td class="num"><b>${p.completionMin}</b></td><td class="num">${p.carCompletionMin}</td><td class="num">${p.emsCompletionMin || "—"}</td><td class="num">${p.lowerBoundMin.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${ev} / ${tot}</td></tr>`;
   }
   $("resultsTable").innerHTML = html + "</tbody>";
 }
@@ -1587,7 +1918,7 @@ function init() {
   sel.value = "Dynamic scenario (Appendix A.2)";
   $("scenarioText").addEventListener("input", () => { sel.value = "Custom (edit the text)"; });
   $("runBtn").onclick = runPlanner;
-  for (const id of ["optForesight", "optBpr", "optShared"]) $(id).onchange = runPlanner;
+  for (const id of ["optForesight", "optBpr"]) $(id).onchange = runPlanner;
   $("playBtn").onclick = () => {
     if (t >= view.endT) t = 0;
     playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play";
@@ -1601,6 +1932,8 @@ function init() {
     try {
       const p = JSON.parse(await f.text());
       if (!p.convoys || !p.roads) throw new Error("not a plan.json from evac --json");
+      p.emsVehicles ??= []; p.emsTrips ??= []; p.emsLeft ??= [];
+      p.carCompletionMin ??= p.completionMin; p.emsCompletionMin ??= 0;
       setPlan(p);
       $("err").textContent = "";
     } catch (err) { $("err").textContent = "Could not load: " + err.message; }
@@ -1645,13 +1978,14 @@ function init() {
     });
     const tip = $("tip");
     if (!best) { tip.style.display = "none"; return; }
-    const road = plan.roads[best.r], f = factorAt(road, t);
-    const dirs = (view.shared ? [road.a] : [road.a, road.b]).map((from) => {
+    const road = plan.roads[best.r], f = factorAt(road, t), tm = Math.floor(t);
+    const twoWay = view.used[2 * best.r][tm] > 0 && view.used[2 * best.r + 1][tm] > 0;
+    const dirs = [road.a, road.b].map((from) => {
       const to = from === road.a ? road.b : road.a, c = view.ch(best.r, from);
-      const tot = view.uPre[c][view.T];
-      return `${view.shared ? "both ways" : `${plan.nodes[from].name}→${plan.nodes[to].name}`}: ${Math.round(utilization(c, t) * 100)}% last hour, ${tot} veh total`;
+      return `${plan.nodes[from].name}→${plan.nodes[to].name}: ${Math.round(utilization(c, t) * 100)}% last hour, ${view.uPre[c][view.T]} veh total`;
     });
-    tip.innerHTML = `<b>Road ${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}% = ${Math.round(road.capacityVehHr * f)} veh/h<br>travel ${road.travelMin} min<br>${dirs.map(esc).join("<br>")}`;
+    tip.innerHTML = `<b>Road ${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}% = ${Math.round(road.capacityVehHr * f)} veh/h<br>` +
+      `this minute: ${twoWay ? "two-way, 50% each direction" : "one-way, 100% available"}<br>travel ${road.travelMin} min<br>${dirs.map(esc).join("<br>")}`;
     tip.style.display = "block";
     tip.style.left = Math.min(m.x + 14, W - 250) + "px"; tip.style.top = m.y + 14 + "px";
   });

@@ -23,20 +23,27 @@ std::string range(int lo, int hi) {
     return lo == hi ? std::to_string(lo) : std::to_string(lo) + "-" + std::to_string(hi);
 }
 
-// Route string such as "D-C-A" built from a convoy's legs.
-std::string routeOf(const Scenario& sc, const Convoy& c) {
-    std::string s = sc.nodes[c.origin];
-    for (const Leg& leg : c.legs) s += "-" + sc.nodes[leg.to];
+// Route string such as "D-C-A": the start node, then each leg's end node.
+std::string routeOf(const Scenario& sc, int start, const std::vector<Leg>& legs) {
+    std::string s = sc.nodes[start];
+    for (const Leg& leg : legs) s += "-" + sc.nodes[leg.to];
     return s;
 }
 
-// Per road-direction usage summary.
+std::string vanName(const Scenario& sc, const EmsVehicle& v) {
+    return sc.nodes[v.home] + "-" + std::to_string(v.number);
+}
+
+// Per road-direction usage summary. Capacity in each minute is the
+// direction's effective limit: the full slot when the road ran one way, half
+// when it ran both ways.
 struct ChannelStats {
-    std::string name;          // e.g. "C->A" (or "A-C" when capacity is shared)
+    std::string name;          // e.g. "C->A"
     long long vehicles = 0;    // total vehicles that used it
     double peak = 0;           // highest utilization over any 60-minute window
     int peakStart = 0;         // minute that window starts
     int overloadedMinutes = 0; // minutes where more vehicles entered than allowed
+    int twoWayMinutes = 0;     // minutes this direction shared the road with the other
 };
 
 std::vector<ChannelStats> channelStats(const ReportInput& in) {
@@ -44,24 +51,23 @@ std::vector<ChannelStats> channelStats(const ReportInput& in) {
     const Planner& p = in.planner;
     std::vector<ChannelStats> out(p.channelCount());
     for (int ch = 0; ch < p.channelCount(); ++ch) {
-        int r = p.roadOfChannel(ch);
+        int r = Planner::roadOfChannel(ch), other = ch ^ 1;
         const Road& road = sc.roads[r];
         ChannelStats& cs = out[ch];
-        if (in.opt.sharedCapacity) cs.name = road.id;
-        else if (ch % 2 == 0) cs.name = sc.nodes[road.a] + "->" + sc.nodes[road.b];
-        else cs.name = sc.nodes[road.b] + "->" + sc.nodes[road.a];
+        cs.name = ch % 2 == 0 ? sc.nodes[road.a] + "->" + sc.nodes[road.b] : sc.nodes[road.b] + "->" + sc.nodes[road.a];
 
         int len = p.usageLength(ch);
         if (len == 0) continue;
-        // Prefix sums of vehicles entering and slot capacity, for 60-minute windows.
+        // Prefix sums of vehicles entering and effective capacity, for 60-minute windows.
         int span = len + 60;
         std::vector<long long> usedSum(span + 1, 0), capSum(span + 1, 0);
         for (int t = 0; t < span; ++t) {
-            int u = p.used(ch, t), c = p.slotCapacity(r, t);
+            int u = p.used(ch, t), c = p.effectiveCapacity(ch, t);
             usedSum[t + 1] = usedSum[t] + u;
             capSum[t + 1] = capSum[t] + c;
             cs.vehicles += u;
-            if (u > c) ++cs.overloadedMinutes;
+            if (u > c || u + p.used(other, t) > p.slotCapacity(r, t)) ++cs.overloadedMinutes;
+            if (u > 0 && p.used(other, t) > 0) ++cs.twoWayMinutes;
         }
         for (int k = 0; k + 60 <= span; ++k) {
             long long u = usedSum[k + 60] - usedSum[k], c = capSum[k + 60] - capSum[k];
@@ -80,17 +86,33 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     const PlanResult& plan = in.plan;
     const int n = static_cast<int>(sc.nodes.size());
 
-    long long evacuated = 0, remaining = 0;
-    std::vector<long long> zoneTotal(n, 0);
-    for (const Convoy& c : plan.committed) { evacuated += c.people; zoneTotal[c.origin] += c.people; }
-    for (const Convoy& c : plan.stranded) { remaining += c.people; zoneTotal[c.origin] += c.people; }
+    // Head counts. zoneTotal is everyone who started at (or was added to) a node.
+    long long byCar = 0, inPlace = 0, byEms = 0, carsLeft = 0, emsLeft = 0, aboard = 0;
+    std::vector<long long> zoneTotal(n, 0), emsPicked(n, 0), emsWaiting(n, 0);
+    for (const Convoy& c : plan.committed) {
+        (c.legs.empty() ? inPlace : byCar) += c.people;
+        zoneTotal[c.origin] += c.people;
+    }
+    for (const Convoy& c : plan.stranded) { carsLeft += c.people; zoneTotal[c.origin] += c.people; }
+    for (const EmsTrip& t : plan.emsTrips) {
+        (t.shelter >= 0 ? byEms : aboard) += t.people;
+        zoneTotal[t.zone] += t.people;
+        emsPicked[t.zone] += t.people;
+    }
+    for (const EmsRequest& r : plan.emsLeft) { emsLeft += r.people; zoneTotal[r.node] += r.people; emsWaiting[r.node] += r.people; }
+    const long long evacuated = byCar + inPlace + byEms;
+    const long long remaining = carsLeft + emsLeft + aboard;
+    long long emsNeeded = byEms + aboard + emsLeft;
 
     std::vector<ChannelStats> stats = channelStats(in);
     int overloadedRoads = 0, closedViolations = 0;
     for (const ChannelStats& cs : stats) overloadedRoads += cs.overloadedMinutes > 0;
-    for (const Convoy& c : plan.committed)
-        for (const Leg& leg : c.legs)
+    auto countClosed = [&](const std::vector<Leg>& legs) {
+        for (const Leg& leg : legs)
             if (in.planner.factorAt(leg.road, leg.enter) <= 0) ++closedViolations;
+    };
+    for (const Convoy& c : plan.committed) countClosed(c.legs);
+    for (const EmsTrip& t : plan.emsTrips) { countClosed(t.inbound); countClosed(t.outbound); }
     bool shelterOver = false;
     for (int i = 0; i < n; ++i) shelterOver |= plan.shelterUsed[i] > sc.shelterCapacity[i];
 
@@ -102,10 +124,15 @@ void writeReport(std::ostream& out, const ReportInput& in) {
                              : "Reactive (events handled when they occur, unstarted trips re-planned)")
         << "\n";
     out << "VEHICLE OCCUPANCY: " << sc.occupancy << " people/vehicle\n";
+    out << "CAR ACCESS: " << std::lround(sc.carAccess * 100) << "% drive themselves; " << emsNeeded
+        << " people wait for EMS\n";
+    out << "EMS FLEET: " << plan.emsVehicles.size() << " vans (" << sc.emsPerShelter << " per open shelter), "
+        << sc.emsCapacity << " seats each, " << sc.emsLoadMin << " min to load\n";
     out << "STATUS: "
         << (remaining == 0 ? "Completed Successful" : "Partial - " + std::to_string(remaining) + " people could not be evacuated")
         << "\n";
-    out << "ESTIMATED COMPLETION TIME: " << plan.completionMin << " minutes (last vehicle arrives at a shelter)\n";
+    out << "ESTIMATED COMPLETION TIME: " << plan.completionMin << " minutes (cars done at min "
+        << plan.carCompletionMin << ", EMS done at min " << plan.emsCompletionMin << ")\n";
     if (sc.idealTimeMin >= 0) {
         out << "IDEAL EVACUATION TIME: " << sc.idealTimeMin << " minutes ("
             << (plan.completionMin <= sc.idealTimeMin
@@ -114,16 +141,20 @@ void writeReport(std::ostream& out, const ReportInput& in) {
             << ")\n";
     }
     out << "THEORETICAL LOWER BOUND (t=0 network): " << std::fixed << std::setprecision(1)
-        << in.before.lowerBoundMin << " minutes" << std::defaultfloat << std::setprecision(6) << "\n";
-    out << "PEOPLE EVACUATED: " << evacuated << " / " << (evacuated + remaining) << "\n\n";
+        << in.before.lowerBoundMin << " minutes (car flow " << in.before.flowBoundMin << ", longest car trip "
+        << in.before.travelBoundMin << ", longest EMS run " << in.before.emsBoundMin << ", EMS fleet "
+        << in.before.emsFleetBoundMin << ")" << std::defaultfloat
+        << std::setprecision(6) << "\n";
+    out << "PEOPLE EVACUATED: " << evacuated << " / " << (evacuated + remaining) << " (" << byCar << " by car, "
+        << byEms << " by EMS, " << inPlace << " sheltered in place)\n\n";
 
-    // ---------------- Assignments ----------------
-    out << "EVACUATION ASSIGNMENTS:\n";
+    // ---------------- Car assignments ----------------
+    out << "CAR EVACUATION ASSIGNMENTS:\n";
     using Key = std::tuple<int, int, std::string>;  // origin, shelter, route
     struct Group { long long vehicles = 0, people = 0; int dep0 = 1 << 30, dep1 = -1, arr0 = 1 << 30, arr1 = -1; bool inPlace = false; };
     std::map<Key, Group> groups;
     for (const Convoy& c : plan.committed) {
-        Group& g = groups[Key{c.origin, c.shelter, routeOf(sc, c)}];
+        Group& g = groups[Key{c.origin, c.shelter, routeOf(sc, c.origin, c.legs)}];
         g.vehicles += c.vehicles;
         g.people += c.people;
         g.inPlace = c.legs.empty();
@@ -146,12 +177,42 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     if (groups.empty()) out << "- None\n";
     out << "\n";
 
+    // ---------------- EMS ----------------
+    out << "EMS PICKUPS:\n";
+    for (int i = 0; i < n; ++i) {
+        if (emsPicked[i] + emsWaiting[i] == 0) continue;
+        out << "- Node " << sc.nodes[i] << ": " << emsPicked[i] << " of " << emsPicked[i] + emsWaiting[i]
+            << " people picked up\n";
+    }
+    for (size_t v = 0; v < plan.emsVehicles.size(); ++v) {
+        std::vector<const EmsTrip*> runs;
+        long long carried = 0;
+        for (const EmsTrip& t : plan.emsTrips)
+            if (t.vehicle == static_cast<int>(v)) { runs.push_back(&t); carried += t.people; }
+        out << "- Van " << vanName(sc, plan.emsVehicles[v]) << ": " << runs.size() << " run(s), " << carried << " people\n";
+        for (const EmsTrip* t : runs) {
+            int from = t->inbound.empty() ? t->zone : t->inbound.front().from;
+            out << "    min " << t->start << ": " << (t->inbound.empty() ? "at " + sc.nodes[t->zone] : routeOf(sc, from, t->inbound))
+                << " empty, load " << t->people << " at " << sc.nodes[t->zone] << " (min " << t->pickupStart << "-"
+                << t->pickupDone << "), ";
+            if (t->shelter >= 0)
+                out << routeOf(sc, t->zone, t->outbound) << " to Shelter " << sc.nodes[t->shelter] << ", arrive min "
+                    << t->arrival << "\n";
+            else
+                out << "STRANDED aboard at " << sc.nodes[t->node] << " (no shelter with room reachable)\n";
+        }
+    }
+    if (plan.emsVehicles.empty()) out << "- No EMS vans (no open shelters or EMS_VEHICLES_PER_SHELTER is 0)\n";
+    out << "\n";
+
     // ---------------- Events ----------------
     if (in.hasEvents) {
         out << "EVENTS AND RE-PLANNING:\n";
         for (const EventLog& e : plan.events) {
             out << "- T=" << e.time << " min: " << e.text;
-            if (!in.opt.foresight) out << " (re-planned unstarted trips of " << e.vehiclesReplanned << " vehicles)";
+            if (!in.opt.foresight)
+                out << " (re-planned unstarted trips of " << e.vehiclesReplanned << " cars and " << e.emsTripsReplanned
+                    << " EMS runs)";
             out << "\n";
         }
         out << "\n";
@@ -170,12 +231,12 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         out << "- WARNING: " << overloadedRoads << " road direction(s) exceeded capacity\n";
     }
     out << "- Closed roads used: " << (closedViolations == 0 ? "None" : std::to_string(closedViolations) + " leg(s)") << "\n";
-    out << "- Road usage (vehicles, peak 60-minute utilization):\n";
+    out << "- Road usage (vehicles incl. EMS, peak 60-minute utilization, minutes run two-way):\n";
     for (const ChannelStats& cs : stats) {
         if (cs.vehicles == 0) continue;
         out << "    " << std::left << std::setw(8) << cs.name << std::right << std::setw(6) << cs.vehicles
             << " veh   peak " << std::setw(6) << pct(cs.peak) << " (min " << cs.peakStart << "-"
-            << cs.peakStart + 59 << ")\n";
+            << cs.peakStart + 59 << ")   two-way " << cs.twoWayMinutes << " min\n";
     }
     for (int i = 0; i < n; ++i) {
         if (!sc.isShelter[i]) continue;
@@ -218,32 +279,43 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     for (int i = 0; i < n; ++i)
         if (sc.isShelter[i] && in.planner.shelterOpenAt(i, plan.completionMin))
             room += std::max(0LL, sc.shelterCapacity[i] - plan.shelterUsed[i]);
-    std::map<int, long long> left;
-    for (const Convoy& c : plan.stranded) left[c.node] += c.people;
-    for (const auto& [node, people] : left) {
+    auto reason = [&](int node) {
         bool unreachable = std::find(in.after.unreachable.begin(), in.after.unreachable.end(), node) !=
                            in.after.unreachable.end();
-        out << "- " << people << " people at " << sc.nodes[node] << ": "
-            << (room == 0 ? "no shelter space remains"
-                          : unreachable ? "no open road connects this node to an open shelter"
-                                        : "no shelter with space is reachable in time")
-            << "\n";
-    }
+        return room == 0 ? "no shelter space remains"
+               : unreachable ? "no open road connects this node to an open shelter"
+                             : "no shelter with space is reachable in time";
+    };
+    std::map<int, long long> leftCars;
+    for (const Convoy& c : plan.stranded) leftCars[c.node] += c.people;
+    for (const auto& [node, people] : leftCars)
+        out << "- " << people << " car evacuees at " << sc.nodes[node] << ": " << reason(node) << "\n";
+    for (int i = 0; i < n; ++i)
+        if (emsWaiting[i] > 0)
+            out << "- " << emsWaiting[i] << " people waiting for EMS at " << sc.nodes[i] << ": "
+                << (plan.emsVehicles.empty() ? "no EMS vans available" : reason(i)) << "\n";
+    for (const EmsTrip& t : plan.emsTrips)
+        if (t.shelter < 0)
+            out << "- " << t.people << " people aboard van " << vanName(sc, plan.emsVehicles[t.vehicle]) << " at "
+                << sc.nodes[t.node] << ": no shelter with room is reachable\n";
     out << "\n";
 
     // ---------------- Assumptions ----------------
     out << "MODEL ASSUMPTIONS:\n";
-    out << "- People are converted to vehicles at " << sc.occupancy << " people/vehicle (rounded up per zone).\n";
-    out << "- Roads are two-way; "
-        << (in.opt.sharedCapacity ? "both directions share one capacity.\n"
-                                  : "each direction has the full listed capacity.\n");
+    out << "- " << std::lround(sc.carAccess * 100) << "% of residents leave by car at " << sc.occupancy
+        << " people/vehicle; the rest (rounded up per zone) wait for EMS.\n";
+    out << "- EMS vans (" << sc.emsPerShelter << " per shelter open at the start, " << sc.emsCapacity
+        << " seats) take " << sc.emsLoadMin << " min to load and are planned before cars, so they get road capacity first.\n";
+    out << "- Each EMS dispatch sends the van free soonest to the waiting group it can reach first.\n";
+    out << "- All roads are two-way. In any minute a road used in one direction gives it 100% of capacity;\n"
+           "  used in both directions, each direction gets 50%.\n";
     out << "- Capacity (veh/hr x condition factor) is spread evenly over each hour in 1-minute slots.\n";
     out << "- Travel time is the listed free-flow time"
         << (in.opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load.\n"
                        : "; capacity limits are enforced by holding vehicles until road space is free.\n");
     out << "- Residents already at an open shelter node shelter in place, up to its capacity.\n";
     out << "- Shelters can be filled to 100% of their listed capacity.\n";
-    out << "- Vehicles already on a road when it closes may finish that road.\n";
+    out << "- Vehicles already on a road when it closes may finish that road; loaded EMS vans are re-routed.\n";
     out << "- A closing shelter keeps the people already inside and those on their final road.\n";
     out << "\n";
 
@@ -268,6 +340,15 @@ std::string jsonStr(const std::string& s) {
     return out + "\"";
 }
 
+void jsonLegs(std::ostream& out, const std::vector<Leg>& legs) {
+    out << "[";
+    for (size_t k = 0; k < legs.size(); ++k) {
+        const Leg& l = legs[k];
+        out << (k ? "," : "") << "[" << l.road << "," << l.from << "," << l.to << "," << l.enter << "," << l.exit << "]";
+    }
+    out << "]";
+}
+
 }  // namespace
 
 void writeJson(std::ostream& out, const ReportInput& in) {
@@ -277,9 +358,10 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     auto sep = [](size_t i) { return i ? "," : ""; };
 
     out << "{\n\"source\":\"cpp\",\"scenario\":" << jsonStr(sc.name) << ",\"occupancy\":" << sc.occupancy
+        << ",\"carAccess\":" << sc.carAccess << ",\"ems\":{\"perShelter\":" << sc.emsPerShelter
+        << ",\"capacity\":" << sc.emsCapacity << ",\"loadMin\":" << sc.emsLoadMin << "}"
         << ",\"options\":{\"foresight\":" << (in.opt.foresight ? "true" : "false")
-        << ",\"bpr\":" << (in.opt.bpr ? "true" : "false")
-        << ",\"sharedCapacity\":" << (in.opt.sharedCapacity ? "true" : "false") << "},\n";
+        << ",\"bpr\":" << (in.opt.bpr ? "true" : "false") << "},\n";
 
     out << "\"nodes\":[";
     for (int i = 0; i < n; ++i) {
@@ -300,26 +382,42 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     out << "],\n\"events\":[";
     for (size_t i = 0; i < plan.events.size(); ++i)
         out << sep(i) << "{\"time\":" << plan.events[i].time << ",\"text\":" << jsonStr(plan.events[i].text)
-            << ",\"vehiclesReplanned\":" << plan.events[i].vehiclesReplanned << "}";
+            << ",\"vehiclesReplanned\":" << plan.events[i].vehiclesReplanned
+            << ",\"emsTripsReplanned\":" << plan.events[i].emsTripsReplanned << "}";
     out << "],\n\"convoys\":[";
     for (size_t i = 0; i < plan.committed.size(); ++i) {
         const Convoy& c = plan.committed[i];
         out << sep(i) << "\n{\"origin\":" << c.origin << ",\"start\":" << c.start << ",\"shelter\":" << c.shelter
-            << ",\"vehicles\":" << c.vehicles << ",\"people\":" << c.people << ",\"arrival\":" << c.arrival
-            << ",\"legs\":[";
-        for (size_t k = 0; k < c.legs.size(); ++k) {
-            const Leg& l = c.legs[k];
-            out << sep(k) << "[" << l.road << "," << l.from << "," << l.to << "," << l.enter << "," << l.exit << "]";
-        }
-        out << "]}";
+            << ",\"vehicles\":" << c.vehicles << ",\"people\":" << c.people << ",\"arrival\":" << c.arrival << ",\"legs\":";
+        jsonLegs(out, c.legs);
+        out << "}";
     }
     out << "],\n\"stranded\":[";
     for (size_t i = 0; i < plan.stranded.size(); ++i)
         out << sep(i) << "{\"node\":" << plan.stranded[i].node << ",\"origin\":" << plan.stranded[i].origin
             << ",\"people\":" << plan.stranded[i].people << "}";
+    out << "],\n\"emsVehicles\":[";
+    for (size_t i = 0; i < plan.emsVehicles.size(); ++i)
+        out << sep(i) << "{\"home\":" << plan.emsVehicles[i].home << ",\"number\":" << plan.emsVehicles[i].number << "}";
+    out << "],\n\"emsTrips\":[";
+    for (size_t i = 0; i < plan.emsTrips.size(); ++i) {
+        const EmsTrip& t = plan.emsTrips[i];
+        out << sep(i) << "\n{\"vehicle\":" << t.vehicle << ",\"zone\":" << t.zone << ",\"people\":" << t.people
+            << ",\"start\":" << t.start << ",\"pickupStart\":" << t.pickupStart << ",\"pickupDone\":" << t.pickupDone
+            << ",\"shelter\":" << t.shelter << ",\"arrival\":" << t.arrival << ",\"node\":" << t.node << ",\"inbound\":";
+        jsonLegs(out, t.inbound);
+        out << ",\"outbound\":";
+        jsonLegs(out, t.outbound);
+        out << "}";
+    }
+    out << "],\n\"emsLeft\":[";
+    for (size_t i = 0; i < plan.emsLeft.size(); ++i)
+        out << sep(i) << "{\"node\":" << plan.emsLeft[i].node << ",\"ready\":" << plan.emsLeft[i].ready
+            << ",\"people\":" << plan.emsLeft[i].people << "}";
     out << "],\n\"shelterUsed\":[";
     for (int i = 0; i < n; ++i) out << sep(i) << plan.shelterUsed[i];
-    out << "],\n\"completionMin\":" << plan.completionMin << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
+    out << "],\n\"completionMin\":" << plan.completionMin << ",\"carCompletionMin\":" << plan.carCompletionMin
+        << ",\"emsCompletionMin\":" << plan.emsCompletionMin << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
         << ",\"maxFlowVehHr\":" << in.before.maxFlowVehHr << ",\"cutRoads\":[";
     for (size_t i = 0; i < in.before.cutRoads.size(); ++i) out << sep(i) << in.before.cutRoads[i];
     out << "]\n}\n";

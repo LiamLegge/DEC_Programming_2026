@@ -1,6 +1,6 @@
 // main.cpp - Command-line entry point for the DEC 2026 evacuation planner.
 //
-// Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]
+// Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]
 //
 // Reads one organizer scenario file, plans the evacuation, and writes the
 // routing report to a .txt file (default: <scenario>_report.txt) and stdout.
@@ -18,11 +18,12 @@
 namespace {
 
 void usage() {
-    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]\n"
+    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]\n"
                  "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
-                 "  --shared-capacity  both directions of a road share one capacity\n";
+                 "Car access and the EMS fleet come from the scenario file (CAR_ACCESS,\n"
+                 "EMS_VEHICLES_PER_SHELTER, EMS_VEHICLE_CAPACITY, EMS_LOAD_TIME).\n";
 }
 
 }  // namespace
@@ -36,7 +37,6 @@ int main(int argc, char** argv) {
         else if (a == "--json" && i + 1 < argc) jsonPath = argv[++i];
         else if (a == "--foresight") opt.foresight = true;
         else if (a == "--bpr") opt.bpr = true;
-        else if (a == "--shared-capacity") opt.sharedCapacity = true;
         else if (a == "-h" || a == "--help") { usage(); return 0; }
         else if (inputPath.empty() && a[0] != '-') inputPath = a;
         else { usage(); return 1; }

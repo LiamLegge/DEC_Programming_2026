@@ -48,6 +48,22 @@ struct Scenario {
     double occupancy = 2.5;                 // people per vehicle
     int idealTimeMin = -1;                  // target completion time, -1 if not given
     long long declaredTotal = -1;           // EVACUATION_POPULATION, -1 if not given
+
+    // Residents without a car wait for emergency services (EMS) vans that
+    // are stationed at the shelters.
+    double carAccess = 0.85;                // share of residents who leave by car
+    int emsPerShelter = 2;                  // EMS vans based at each open shelter
+    int emsCapacity = 10;                   // passengers per EMS van
+    int emsLoadMin = 5;                     // minutes to load a van at a pickup
+
+    // People in a group of `people` who need an EMS pickup (rounded up, so
+    // nobody who needs help is counted as having a car).
+    long long emsShare(long long people) const {
+        double need = people * (1.0 - carAccess);
+        long long n = static_cast<long long>(need);
+        if (need - n > 1e-9) ++n;
+        return n;
+    }
     std::vector<Road> roads;
     std::vector<Event> events;
     std::vector<std::string> warnings;      // parser notes surfaced in the report

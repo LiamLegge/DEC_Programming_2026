@@ -76,12 +76,16 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
     const double BIG = 1e12;
     FlowAnalysis fa;
 
-    // People who must travel: everyone at a non-shelter node, plus anyone at a
-    // shelter node beyond that shelter's capacity.
-    std::vector<long long> mustTravel(n, 0);
+    // People who must drive: car owners at non-shelter nodes, plus anyone at a
+    // shelter node beyond that shelter's capacity. The rest wait for EMS.
+    std::vector<long long> mustTravel(n, 0), needEms(n, 0);
     for (int i = 0; i < n; ++i) {
-        long long stay = (sc.isShelter[i] && shelterOpen[i]) ? sc.shelterCapacity[i] : 0;
-        mustTravel[i] = std::max(0LL, sc.population[i] - stay);
+        if (sc.isShelter[i] && shelterOpen[i]) {
+            mustTravel[i] = std::max(0LL, sc.population[i] - sc.shelterCapacity[i]);
+        } else {
+            needEms[i] = sc.emsShare(sc.population[i]);
+            mustTravel[i] = sc.population[i] - needEms[i];
+        }
     }
 
     Dinic d(n + 2);
@@ -121,24 +125,25 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
         }
     }
 
-    // Travel bound: each zone needs at least its free-flow shortest trip.
-    // Only zones that can reach a shelter count toward the vehicle total.
+    // Travel bounds, from free-flow shortest paths:
+    //  - every car needs at least its zone's shortest trip to a shelter;
+    //  - every EMS pickup needs a van to drive in from the nearest base shelter,
+    //    load, and drive out to the nearest shelter;
+    //  - the fleet as a whole must do every run (each carries one zone's people,
+    //    at most emsCapacity), so total van-minutes / vans bounds the EMS finish.
+    // Only zones that can reach a shelter count toward the car total.
+    double emsVanMinutes = 0;  // total van time needed, for the fleet bound
     for (int src = 0; src < n; ++src) {
-        if (mustTravel[src] <= 0) continue;
+        if (mustTravel[src] <= 0 && needEms[src] <= 0) continue;
         std::vector<int> dist(n, INT_MAX);
         using Item = std::pair<int, int>;
         std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
         dist[src] = 0;
         pq.push({0, src});
-        int best = INT_MAX;
         while (!pq.empty()) {
             auto [t, u] = pq.top();
             pq.pop();
             if (t > dist[u]) continue;
-            if (u != src && sc.isShelter[u] && shelterOpen[u] && sc.shelterCapacity[u] > 0) {
-                best = t;
-                break;
-            }
             for (size_t r = 0; r < sc.roads.size(); ++r) {
                 const Road& road = sc.roads[r];
                 if (roadFactor[r] <= 0 || (road.a != u && road.b != u)) continue;
@@ -149,14 +154,35 @@ FlowAnalysis analyzeNetwork(const Scenario& sc, const std::vector<double>& roadF
                 }
             }
         }
-        if (best == INT_MAX) fa.unreachable.push_back(src);
-        else {
-            fa.travelBoundMin = std::max(fa.travelBoundMin, best);
+        int drop = INT_MAX, base = INT_MAX, anyShelter = INT_MAX;
+        for (int s = 0; s < n; ++s) {
+            if (s == src || dist[s] == INT_MAX || !sc.isShelter[s]) continue;
+            if (shelterOpen[s] && sc.shelterCapacity[s] > 0) drop = std::min(drop, dist[s]);
+            if (!sc.shelterClosed[s] && sc.emsPerShelter > 0) base = std::min(base, dist[s]);
+            anyShelter = std::min(anyShelter, dist[s]);
+        }
+        if (drop == INT_MAX || (needEms[src] > 0 && base == INT_MAX)) {
+            fa.unreachable.push_back(src);
+            continue;
+        }
+        if (mustTravel[src] > 0) {
+            fa.travelBoundMin = std::max(fa.travelBoundMin, drop);
             fa.vehicles += static_cast<long long>(std::ceil(mustTravel[src] / sc.occupancy - 1e-9));
         }
+        if (needEms[src] > 0) {
+            fa.emsBoundMin = std::max(fa.emsBoundMin, base + sc.emsLoadMin + drop);
+            // Every run starts at some shelter (vans only ever park at shelters).
+            long long runs = (needEms[src] + sc.emsCapacity - 1) / sc.emsCapacity;
+            emsVanMinutes += static_cast<double>(runs) * (anyShelter + sc.emsLoadMin + drop);
+        }
     }
+    int vans = 0;
+    for (int s = 0; s < n; ++s)
+        if (sc.isShelter[s] && !sc.shelterClosed[s]) vans += sc.emsPerShelter;
+    fa.emsFleetBoundMin = vans > 0 ? emsVanMinutes / vans : 0;
 
     fa.flowBoundMin = fa.maxFlowVehHr > 0 ? 60.0 * fa.vehicles / fa.maxFlowVehHr : 0;
-    fa.lowerBoundMin = std::max(fa.flowBoundMin, static_cast<double>(fa.travelBoundMin));
+    fa.lowerBoundMin = std::max({fa.flowBoundMin, static_cast<double>(fa.travelBoundMin),
+                                 static_cast<double>(fa.emsBoundMin), fa.emsFleetBoundMin});
     return fa;
 }

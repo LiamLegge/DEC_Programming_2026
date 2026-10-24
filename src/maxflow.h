@@ -4,7 +4,8 @@
 // directions, connects a super-source to every zone that must send vehicles
 // and every open shelter to a super-sink, and computes the maximum flow
 // (Dinic's algorithm). The minimum cut names the roads that limit the whole
-// evacuation, and flow rate gives a bound no plan can beat.
+// evacuation, and flow rate gives a bound no plan can beat. Only car traffic
+// counts toward the flow; EMS adds its own round-trip bound.
 #pragma once
 
 #include <vector>
@@ -14,10 +15,12 @@
 struct FlowAnalysis {
     double maxFlowVehHr = 0;      // most vehicles per hour that can reach shelters
     std::vector<int> cutRoads;    // road indices on the minimum cut (the bottleneck)
-    long long vehicles = 0;       // vehicles that must travel
+    long long vehicles = 0;       // cars that must travel
     double flowBoundMin = 0;      // vehicles / max flow, in minutes
-    int travelBoundMin = 0;       // longest shortest-path trip any zone must make
-    double lowerBoundMin = 0;     // max of the two bounds above
+    int travelBoundMin = 0;       // longest shortest-path car trip any zone must make
+    int emsBoundMin = 0;          // longest base -> pickup -> shelter EMS run, plus loading
+    double emsFleetBoundMin = 0;  // minimum total van-minutes of all runs / number of vans
+    double lowerBoundMin = 0;     // max of the four bounds above
     std::vector<int> unreachable; // zones with no open road path to an open shelter
 };
 

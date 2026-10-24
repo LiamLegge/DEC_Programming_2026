@@ -1,10 +1,9 @@
-// planner.cpp - CCRP evacuation planner. See planner.h for the approach.
+// planner.cpp - CCRP evacuation planner with an EMS fleet. See planner.h.
 #include "planner.h"
 
 #include <algorithm>
 #include <climits>
 #include <cmath>
-#include <functional>
 #include <queue>
 #include <sstream>
 
@@ -25,14 +24,20 @@ Planner::Planner(const Scenario& sc, const PlannerOptions& opt) : sc_(sc), opt_(
     closedFrom_.assign(n, INF);
     for (int i = 0; i < n; ++i)
         if (sc.shelterClosed[i]) closedFrom_[i] = 0;
-    usage_.assign(opt.sharedCapacity ? m : 2 * m, {});
+    usage_.assign(2 * m, {});
     shelterUsed_.assign(n, 0);
-}
 
-// Capacity channel for travelling along `road` starting at `fromNode`.
-int Planner::channelOf(int road, int fromNode) const {
-    if (opt_.sharedCapacity) return road;
-    return 2 * road + (fromNode == sc_.roads[road].a ? 0 : 1);
+    // EMS vans are stationed at every shelter that is open at the start.
+    for (int i = 0; i < n; ++i) {
+        if (!sc.isShelter[i] || sc.shelterClosed[i]) continue;
+        for (int k = 1; k <= sc.emsPerShelter; ++k) {
+            vans_.push_back({i, k});
+            vanNode_.push_back(i);
+            vanReady_.push_back(0);
+        }
+    }
+    vanRetired_.assign(vans_.size(), false);
+    vanBusy_.assign(vans_.size(), false);
 }
 
 double Planner::factorAt(int road, int t) const {
@@ -49,80 +54,86 @@ int Planner::slotCapacity(int road, int t) const {
     return static_cast<int>(std::floor(rate * (t + 1) / 60.0 + 1e-9) - std::floor(rate * t / 60.0 + 1e-9));
 }
 
+// Each direction's share of the slot when the road runs both ways. Direction 0
+// gets the half-rate pattern and direction 1 the remainder, so the two always
+// add up to the full slot and each gets 50% over an hour.
+int Planner::halfSlot(int road, int dir, int t) const {
+    double half = sc_.roads[road].capacityVehHr * factorAt(road, t) / 2.0;
+    int h0 = static_cast<int>(std::floor(half * (t + 1) / 60.0 + 1e-9) - std::floor(half * t / 60.0 + 1e-9));
+    return dir == 0 ? h0 : slotCapacity(road, t) - h0;
+}
+
 int Planner::used(int ch, int t) const {
     return t >= 0 && t < static_cast<int>(usage_[ch].size()) ? usage_[ch][t] : 0;
+}
+
+// One-way minute: full capacity. Two-way minute: half each.
+int Planner::effectiveCapacity(int ch, int t) const {
+    int road = ch / 2, dir = ch % 2;
+    return used(2 * road + 1 - dir, t) > 0 ? halfSlot(road, dir, t) : slotCapacity(road, t);
+}
+
+// How many more vehicles may enter `road` from `from` in minute t. Adding the
+// first vehicle against existing traffic turns the minute two-way, which is
+// only allowed if the other direction is still within its half.
+int Planner::freeSlots(int road, int from, int t) const {
+    int dir = dirOf(road, from);
+    int mine = used(2 * road + dir, t), other = used(2 * road + 1 - dir, t);
+    if (other == 0) return slotCapacity(road, t) - mine;
+    if (other > halfSlot(road, 1 - dir, t)) return 0;
+    return std::max(0, halfSlot(road, dir, t) - mine);
 }
 
 // First minute >= t at which at least one more vehicle may enter the road,
 // or INF if the road stays closed for good.
 int Planner::earliestEntry(int road, int from, int t) const {
-    const int ch = channelOf(road, from);
     const int lastChange = sched_[road].back().first;
     for (int k = t; k < opt_.horizonMin; ++k) {
         if (k >= lastChange && factorAt(road, k) <= 0) return INF;
-        if (slotCapacity(road, k) - used(ch, k) > 0) return k;
+        if (freeSlots(road, from, k) > 0) return k;
     }
     return INF;
 }
 
 // Minutes to traverse the road when entering at minute t. With BPR enabled the
-// free-flow time grows with how full the road was over the preceding hour:
-// t = t0 * (1 + alpha * (v/c)^beta).
+// free-flow time grows with how full this direction was over the preceding
+// hour: t = t0 * (1 + alpha * (v/c)^beta).
 int Planner::travelTime(int road, int ch, int t) const {
     const int t0 = sc_.roads[road].travelMin;
     if (!opt_.bpr) return t0;
     long long vol = 0, cap = 0;
     for (int k = std::max(0, t - 59); k <= t; ++k) {
         vol += used(ch, k);
-        cap += slotCapacity(road, k);
+        cap += effectiveCapacity(ch, k);
     }
     double ratio = cap > 0 ? static_cast<double>(vol) / cap : 0.0;
     return static_cast<int>(std::lround(t0 * (1 + opt_.bprAlpha * std::pow(ratio, opt_.bprBeta))));
 }
 
-// People carried by the first `vehicles` vehicles of a convoy (the last
-// vehicle of a convoy may be partly empty).
-long long Planner::peopleFor(const Convoy& c, long long vehicles) {
-    if (vehicles >= c.vehicles) return c.people;
-    return std::llround(static_cast<double>(vehicles) * c.people / c.vehicles);
-}
-
-// How many of this convoy's vehicles the shelter still has room for.
-long long Planner::vehiclesShelterAccepts(int shelter, const Convoy& c) const {
-    long long room = sc_.shelterCapacity[shelter] - shelterUsed_[shelter];
-    if (room <= 0) return 0;
-    if (c.people <= room) return c.vehicles;
-    long long v = static_cast<long long>(std::floor(static_cast<double>(room) * c.vehicles / c.people));
-    while (v > 0 && peopleFor(c, v) > room) --v;
-    return v;
-}
-
-// Time-dependent Dijkstra: earliest arrival from the convoy's position at any
-// open shelter with room for it. Vehicles may wait at a node for road space.
-bool Planner::findPath(const Convoy& c, Path& best) const {
+// Time-dependent Dijkstra from `from` at minute `ready` to the first node
+// (in arrival order) that satisfies isTarget. Vehicles may wait at a node for
+// road space, so a full road means a later departure, not a dead end.
+bool Planner::earliestPath(int from, int ready, const TargetFn& isTarget, Path& best) const {
     const int n = static_cast<int>(sc_.nodes.size());
     std::vector<int> dist(n, INF);
     std::vector<Leg> pred(n);
     using Item = std::pair<int, int>;  // (time, node)
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
-    dist[c.node] = c.ready;
-    pq.push({c.ready, c.node});
+    dist[from] = ready;
+    pq.push({ready, from});
 
     while (!pq.empty()) {
         auto [t, u] = pq.top();
         pq.pop();
         if (t > dist[u]) continue;
-
-        // Nodes pop in arrival order, so the first acceptable shelter is the earliest.
-        if (sc_.isShelter[u] && shelterOpenAt(u, t) && vehiclesShelterAccepts(u, c) > 0) {
+        if (isTarget(u, t)) {
             best.arrival = t;
-            best.shelter = u;
+            best.target = u;
             best.legs.clear();
-            for (int v = u; v != c.node; v = pred[v].from) best.legs.push_back(pred[v]);
+            for (int v = u; v != from; v = pred[v].from) best.legs.push_back(pred[v]);
             std::reverse(best.legs.begin(), best.legs.end());
             return true;
         }
-
         for (int r : adj_[u]) {
             const Road& road = sc_.roads[r];
             int v = road.a == u ? road.b : road.a;
@@ -139,29 +150,50 @@ bool Planner::findPath(const Convoy& c, Path& best) const {
     return false;
 }
 
-// Sends as many vehicles of pending convoy `idx` along `p` as every road slot
-// and the shelter allow, and reserves that capacity.
+// Adds (sign = +1) or removes (sign = -1) vehicles from the reservation table.
+void Planner::reserve(const std::vector<Leg>& legs, long long vehicles, int sign) {
+    for (const Leg& leg : legs) {
+        auto& u = usage_[channelOf(leg.road, leg.from)];
+        if (static_cast<int>(u.size()) <= leg.enter) u.resize(leg.enter + 1, 0);
+        u[leg.enter] += sign * static_cast<int>(vehicles);
+    }
+}
+
+// ============================== Cars ==============================
+
+// People carried by the first `vehicles` cars of a convoy (the last car of a
+// convoy may be partly empty).
+long long Planner::peopleFor(const Convoy& c, long long vehicles) {
+    if (vehicles >= c.vehicles) return c.people;
+    return std::llround(static_cast<double>(vehicles) * c.people / c.vehicles);
+}
+
+// How many of this convoy's cars the shelter still has room for.
+long long Planner::vehiclesShelterAccepts(int shelter, const Convoy& c) const {
+    long long room = shelterRoom(shelter);
+    if (room <= 0) return 0;
+    if (c.people <= room) return c.vehicles;
+    long long v = static_cast<long long>(std::floor(static_cast<double>(room) * c.vehicles / c.people));
+    while (v > 0 && peopleFor(c, v) > room) --v;
+    return v;
+}
+
+// Sends as many cars of pending convoy `idx` along `p` as every road slot and
+// the shelter allow, and reserves that capacity.
 void Planner::commit(size_t idx, const Path& p) {
     Convoy& c = pending_[idx];
-    long long flow = std::min(c.vehicles, vehiclesShelterAccepts(p.shelter, c));
-    for (const Leg& leg : p.legs) {
-        int ch = channelOf(leg.road, leg.from);
-        flow = std::min<long long>(flow, slotCapacity(leg.road, leg.enter) - used(ch, leg.enter));
-    }
-    if (flow <= 0) return;  // cannot happen: findPath only returns usable paths
+    long long flow = std::min(c.vehicles, vehiclesShelterAccepts(p.target, c));
+    for (const Leg& leg : p.legs) flow = std::min<long long>(flow, freeSlots(leg.road, leg.from, leg.enter));
+    if (flow <= 0) return;  // cannot happen: earliestPath only returns usable paths
 
     Convoy part = c;
     part.vehicles = flow;
     part.people = peopleFor(c, flow);
     part.legs.insert(part.legs.end(), p.legs.begin(), p.legs.end());
-    part.shelter = p.shelter;
+    part.shelter = p.target;
     part.arrival = p.arrival;
-    for (const Leg& leg : p.legs) {
-        int ch = channelOf(leg.road, leg.from);
-        if (static_cast<int>(usage_[ch].size()) <= leg.enter) usage_[ch].resize(leg.enter + 1, 0);
-        usage_[ch][leg.enter] += static_cast<int>(flow);
-    }
-    shelterUsed_[p.shelter] += part.people;
+    reserve(p.legs, flow);
+    shelterUsed_[p.target] += part.people;
     committed_.push_back(part);
 
     c.vehicles -= flow;
@@ -169,14 +201,18 @@ void Planner::commit(size_t idx, const Path& p) {
     if (c.vehicles <= 0 || c.people <= 0) pending_.erase(pending_.begin() + idx);
 }
 
-// Core CCRP loop: always route the group that can reach safety soonest.
-void Planner::planPending() {
+// Core CCRP loop: always route the car group that can reach safety soonest.
+void Planner::planCars() {
     while (!pending_.empty()) {
         int bestIdx = -1;
         Path best;
         for (size_t i = 0; i < pending_.size(); ++i) {
+            const Convoy& c = pending_[i];
             Path p;
-            if (findPath(pending_[i], p) && (bestIdx < 0 || p.arrival < best.arrival)) {
+            auto isShelterWithRoom = [&](int u, int t) {
+                return sc_.isShelter[u] && shelterOpenAt(u, t) && vehiclesShelterAccepts(u, c) > 0;
+            };
+            if (earliestPath(c.node, c.ready, isShelterWithRoom, p) && (bestIdx < 0 || p.arrival < best.arrival)) {
                 best = p;
                 bestIdx = static_cast<int>(i);
             }
@@ -185,6 +221,119 @@ void Planner::planPending() {
         commit(bestIdx, best);
     }
 }
+
+// ============================== EMS ==============================
+
+// Splits newly-ready residents into a car group and an EMS request. People
+// already at an open shelter stay there (they need neither).
+void Planner::addPopulation(int node, int t, long long people) {
+    if (people <= 0) return;
+    bool atShelter = sc_.isShelter[node] && shelterOpenAt(node, t);
+    long long ems = atShelter ? 0 : sc_.emsShare(people);
+    long long cars = people - ems;
+    if (cars > 0) {
+        Convoy c;
+        c.origin = c.node = node;
+        c.start = c.ready = t;
+        c.people = cars;
+        c.vehicles = static_cast<long long>(std::ceil(cars / sc_.occupancy - 1e-9));
+        pending_.push_back(c);
+    }
+    if (ems > 0) requests_.push_back({node, t, ems, false});
+}
+
+// EMS dispatch (runs before cars, so EMS has first claim on road capacity):
+//   1. vans re-routed by an event with passengers aboard go to a shelter first;
+//   2. then the van that is free soonest drives to the waiting group it can
+//      reach earliest, loads, and takes them to the earliest-reachable shelter
+//      with room. Repeat until nobody is waiting or no van can help.
+void Planner::planEms() {
+    auto isOpenShelterWithRoom = [&](long long need) {
+        return [this, need](int u, int t) { return sc_.isShelter[u] && shelterOpenAt(u, t) && shelterRoom(u) >= need; };
+    };
+
+    for (EmsTrip& trip : trips_) {
+        if (!trip.rerouting) continue;
+        Path p;
+        trip.rerouting = false;
+        if (!earliestPath(trip.node, trip.ready, isOpenShelterWithRoom(trip.people), p)) {
+            trip.stranded = true;
+            continue;
+        }
+        reserve(p.legs, 1);
+        trip.outbound.insert(trip.outbound.end(), p.legs.begin(), p.legs.end());
+        trip.shelter = p.target;
+        trip.arrival = p.arrival;
+        shelterUsed_[p.target] += trip.people;
+        vanBusy_[trip.vehicle] = false;
+        vanNode_[trip.vehicle] = p.target;
+        vanReady_[trip.vehicle] = p.arrival;
+    }
+
+    while (true) {
+        int v = -1;
+        for (size_t i = 0; i < vans_.size(); ++i)
+            if (!vanRetired_[i] && !vanBusy_[i] && (v < 0 || vanReady_[i] < vanReady_[v])) v = static_cast<int>(i);
+        bool anyWaiting = false;
+        for (const EmsRequest& r : requests_) anyWaiting |= r.people > 0 && !r.blocked;
+        if (v < 0 || !anyWaiting) break;
+
+        // Empty run to the nearest group that is ready by the time the van gets there.
+        auto findRequest = [&](int u, int t) {
+            int best = -1;
+            for (size_t i = 0; i < requests_.size(); ++i) {
+                const EmsRequest& r = requests_[i];
+                if (r.node == u && r.people > 0 && !r.blocked && r.ready <= t &&
+                    (best < 0 || r.ready < requests_[best].ready))
+                    best = static_cast<int>(i);
+            }
+            return best;
+        };
+        Path in;
+        if (!earliestPath(vanNode_[v], vanReady_[v], [&](int u, int t) { return findRequest(u, t) >= 0; }, in)) {
+            // Nobody reachable yet: wait for people who become ready later, or stand down.
+            int next = INF;
+            for (const EmsRequest& r : requests_)
+                if (r.people > 0 && !r.blocked && r.ready > vanReady_[v]) next = std::min(next, r.ready);
+            if (next < INF) vanReady_[v] = next;
+            else vanRetired_[v] = true;
+            continue;
+        }
+        int req = findRequest(in.target, in.arrival);
+        int pickupDone = in.arrival + sc_.emsLoadMin;
+
+        // Loaded run to the earliest-reachable shelter with any room.
+        Path out;
+        if (!earliestPath(in.target, pickupDone, isOpenShelterWithRoom(1), out)) {
+            requests_[req].blocked = true;
+            continue;
+        }
+        long long load = std::min<long long>({static_cast<long long>(sc_.emsCapacity), requests_[req].people,
+                                               shelterRoom(out.target)});
+        reserve(in.legs, 1);
+        reserve(out.legs, 1);
+        shelterUsed_[out.target] += load;
+        requests_[req].people -= load;
+
+        EmsTrip trip;
+        trip.vehicle = v;
+        trip.request = req;
+        trip.zone = in.target;
+        trip.people = load;
+        trip.start = vanReady_[v];
+        trip.inbound = in.legs;
+        trip.pickupStart = in.arrival;
+        trip.pickupDone = pickupDone;
+        trip.outbound = out.legs;
+        trip.shelter = out.target;
+        trip.arrival = out.arrival;
+        trips_.push_back(trip);
+        vanNode_[v] = out.target;
+        vanReady_[v] = out.arrival;
+    }
+}
+
+// ============================== Events ==============================
 
 void Planner::applyEvent(const Event& ev, int t, std::vector<std::string>& notes) {
     std::ostringstream os;
@@ -211,20 +360,17 @@ void Planner::applyEvent(const Event& ev, int t, std::vector<std::string>& notes
         auto it = sc_.nodeIndex.find(ev.target);
         long long people = std::llround(ev.value);
         if (it == sc_.nodeIndex.end() || people <= 0) return;
-        Convoy c;
-        c.origin = c.node = it->second;
-        c.start = c.ready = t;
-        c.people = people;
-        c.vehicles = static_cast<long long>(std::ceil(people / sc_.occupancy - 1e-9));
-        pending_.push_back(c);
+        addPopulation(it->second, t, people);
         os << people << " additional people must leave " << ev.target;
     }
     notes.push_back(os.str());
 }
 
-// Cancels every leg that has not started by minute t. Affected groups become
-// pending again at the node where they are (or will be) at minute t.
-long long Planner::releaseFrom(int t) {
+// Cancels every leg that has not started by minute t. Car groups and EMS vans
+// become pending again at the node where they are (or will be) at minute t.
+// Returns the number of cars released; EMS runs released go in emsReleased.
+long long Planner::releaseFrom(int t, long long& emsReleased) {
+    // --- Cars ---
     long long released = 0;
     std::vector<Convoy> keep;
     for (Convoy& c : committed_) {
@@ -235,10 +381,7 @@ long long Planner::releaseFrom(int t) {
             keep.push_back(c);  // already on its final road (or arrived): let it finish
             continue;
         }
-        for (size_t k = j; k < c.legs.size(); ++k) {
-            int ch = channelOf(c.legs[k].road, c.legs[k].from);
-            usage_[ch][c.legs[k].enter] -= static_cast<int>(c.vehicles);
-        }
+        reserve(std::vector<Leg>(c.legs.begin() + j, c.legs.end()), c.vehicles, -1);
         int arrivedAt = j > 0 ? c.legs[j - 1].exit : c.start;
         c.node = j < c.legs.size() ? c.legs[j].from : c.shelter;
         c.ready = std::max(arrivedAt, t);
@@ -250,18 +393,67 @@ long long Planner::releaseFrom(int t) {
     }
     committed_.swap(keep);
     for (Convoy& c : pending_) c.ready = std::max(c.ready, t);
+
+    // --- EMS --- (trips are in dispatch order, so each van's runs are in time order)
+    emsReleased = 0;
+    std::vector<EmsTrip> keepTrips;
+    std::vector<bool> placed(vans_.size(), false);  // van position already set by an earlier cut
+    for (EmsTrip& trip : trips_) {
+        if (trip.stranded) {  // try again under the new conditions
+            trip.stranded = false;
+            trip.rerouting = true;
+            trip.ready = std::max(trip.ready, t);
+            placed[trip.vehicle] = true;
+            vanBusy_[trip.vehicle] = true;
+            keepTrips.push_back(trip);
+            continue;
+        }
+        const size_t nin = trip.inbound.size(), nout = trip.outbound.size();
+        size_t cut = 0;
+        while (cut < nin + nout && (cut < nin ? trip.inbound[cut] : trip.outbound[cut - nin]).enter < t) ++cut;
+        if (cut == nin + nout) {
+            keepTrips.push_back(trip);
+            continue;
+        }
+        ++emsReleased;
+        shelterUsed_[trip.shelter] -= trip.people;
+        // A van still on its way (or parked at the pickup but not yet loading) has nobody aboard.
+        bool loaded = cut >= nin && (nin > 0 || trip.pickupStart < t);
+        if (!loaded) {
+            // The run is cancelled and the people wait again.
+            if (cut < nin) reserve(std::vector<Leg>(trip.inbound.begin() + cut, trip.inbound.end()), 1, -1);
+            reserve(trip.outbound, 1, -1);
+            requests_[trip.request].people += trip.people;
+            if (!placed[trip.vehicle]) {
+                placed[trip.vehicle] = true;
+                vanNode_[trip.vehicle] = cut < nin ? trip.inbound[cut].from : trip.zone;
+                vanReady_[trip.vehicle] = std::max(cut > 0 ? trip.inbound[cut - 1].exit : trip.start, t);
+            }
+        } else {
+            // Passengers aboard: keep the run, re-route the rest of the loaded leg.
+            size_t k = cut - nin;
+            reserve(std::vector<Leg>(trip.outbound.begin() + k, trip.outbound.end()), 1, -1);
+            trip.node = trip.outbound[k].from;
+            trip.ready = std::max(k > 0 ? trip.outbound[k - 1].exit : trip.pickupDone, t);
+            trip.outbound.resize(k);
+            trip.shelter = trip.arrival = -1;
+            trip.rerouting = true;
+            placed[trip.vehicle] = true;
+            vanBusy_[trip.vehicle] = true;
+            keepTrips.push_back(trip);
+        }
+    }
+    trips_.swap(keepTrips);
+    for (size_t v = 0; v < vans_.size(); ++v) {
+        vanReady_[v] = std::max(vanReady_[v], t);
+        vanRetired_[v] = false;
+    }
+    for (EmsRequest& r : requests_) r.blocked = false;
     return released;
 }
 
 PlanResult Planner::run() {
-    for (size_t i = 0; i < sc_.nodes.size(); ++i) {
-        if (sc_.population[i] <= 0) continue;
-        Convoy c;
-        c.origin = c.node = static_cast<int>(i);
-        c.people = sc_.population[i];
-        c.vehicles = static_cast<long long>(std::ceil(c.people / sc_.occupancy - 1e-9));
-        pending_.push_back(c);
-    }
+    for (size_t i = 0; i < sc_.nodes.size(); ++i) addPopulation(static_cast<int>(i), 0, sc_.population[i]);
 
     std::vector<EventLog> logs;
     size_t e = 0;
@@ -272,28 +464,37 @@ PlanResult Planner::run() {
         std::vector<std::string> notes;
         applyEvent(evs[e], std::max(0, evs[e].time), notes);
         for (const std::string& n : notes)
-            logs.push_back({evs[e].time, n + (opt_.foresight ? " (anticipated in plan)" : ""), 0});
+            logs.push_back({evs[e].time, n + (opt_.foresight ? " (anticipated in plan)" : ""), 0, 0});
         ++e;
     }
-    planPending();
+    planEms();
+    planCars();
 
     // Reactive mode: replay the remaining events in time order.
     while (e < evs.size()) {
         int t = evs[e].time;
         std::vector<std::string> notes;
         while (e < evs.size() && evs[e].time == t) applyEvent(evs[e++], t, notes);
-        long long released = releaseFrom(t);
-        planPending();
+        long long emsReleased = 0;
+        long long released = releaseFrom(t, emsReleased);
+        planEms();
+        planCars();
         std::string text;
         for (const std::string& n : notes) text += (text.empty() ? "" : "; ") + n;
-        logs.push_back({t, text, released});
+        logs.push_back({t, text, released, emsReleased});
     }
 
     PlanResult res;
     res.committed = committed_;
     res.stranded = pending_;
+    res.emsVehicles = vans_;
+    res.emsTrips = trips_;
+    for (const EmsRequest& r : requests_)
+        if (r.people > 0) res.emsLeft.push_back(r);
     res.shelterUsed = shelterUsed_;
     res.events = logs;
-    for (const Convoy& c : committed_) res.completionMin = std::max(res.completionMin, c.arrival);
+    for (const Convoy& c : committed_) res.carCompletionMin = std::max(res.carCompletionMin, c.arrival);
+    for (const EmsTrip& tr : trips_) res.emsCompletionMin = std::max(res.emsCompletionMin, tr.arrival);
+    res.completionMin = std::max(res.carCompletionMin, res.emsCompletionMin);
     return res;
 }

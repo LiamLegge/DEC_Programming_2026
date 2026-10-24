@@ -1,19 +1,24 @@
-// planner.h - Capacity Constrained Route Planner (CCRP) with event replanning.
+// planner.h - Capacity Constrained Route Planner (CCRP) with an EMS fleet
+// and event replanning.
 //
-// Time is split into 1-minute slots. Every road direction can admit a limited
-// number of vehicles per slot (its veh/hr capacity spread over the hour, scaled
-// by the road's condition at that minute). The planner repeatedly finds, over
-// all groups still waiting, the path that reaches an open shelter with spare
-// room the earliest, sends as many vehicles down it as every slot on the path
-// allows, and reserves that capacity. This is the CCRP heuristic of Lu, George
-// and Shekhar (2005).
+// Time is split into 1-minute slots. In any minute a road carries traffic
+// either one way, getting its full capacity, or both ways, with each
+// direction limited to half (the halves always add up to the full slot).
 //
-// In reactive mode (the default) events are not known in advance: the plan is
-// made with current conditions, and when an event fires at time T every trip
-// leg that has not started by T is cancelled and re-planned from wherever the
-// vehicles are at T.
+// Residents are split into car drivers and people who need an EMS pickup.
+// EMS is planned first (it has priority on the roads): the van that frees up
+// soonest drives empty to the nearest waiting group, loads, and takes them to
+// the earliest-reachable shelter with room. Cars are then routed with CCRP
+// (Lu, George and Shekhar, 2005): repeatedly find, over all car groups still
+// waiting, the path that reaches an open shelter with room the earliest, send
+// as many vehicles as every slot on it allows, and reserve that capacity.
+//
+// In reactive mode (the default) events are not known in advance: when one
+// fires at time T every trip leg that has not started by T is cancelled and
+// re-planned from wherever the vehicles are at T.
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,21 +27,20 @@
 struct PlannerOptions {
     bool foresight = false;       // plan with all future events known from t = 0
     bool bpr = false;             // slow roads down as they fill (BPR curve)
-    bool sharedCapacity = false;  // both directions of a road share one capacity
     int horizonMin = 7 * 24 * 60; // give up on trips that cannot finish within this
     double bprAlpha = 0.15;
     double bprBeta = 4.0;
 };
 
-// One road traversal by a convoy.
+// One road traversal.
 struct Leg {
     int road = -1;
     int from = -1, to = -1;  // node ids, in travel direction
-    int enter = 0;           // minute the vehicles enter the road
+    int enter = 0;           // minute the vehicle(s) enter the road
     int exit = 0;            // minute they reach `to`
 };
 
-// A group of vehicles that travel together. While pending it waits at `node`
+// A group of cars that travel together. While pending it waits at `node`
 // from minute `ready`; once committed it has a full path to `shelter`.
 struct Convoy {
     int origin = -1;          // node the people started at
@@ -50,18 +54,58 @@ struct Convoy {
     int arrival = -1;         // minute of arrival at the shelter
 };
 
+// One EMS van, based at a shelter.
+struct EmsVehicle {
+    int home = -1;            // shelter node it starts at
+    int number = 0;           // 1, 2, ... within its home shelter
+};
+
+// People at one node waiting for an EMS pickup.
+struct EmsRequest {
+    int node = -1;
+    int ready = 0;            // minute they are ready (0, or a population event's time)
+    long long people = 0;     // still waiting
+    bool blocked = false;     // no shelter reachable from here (retried after events)
+};
+
+// One EMS run: drive empty to a pickup, load, drive loaded to a shelter.
+struct EmsTrip {
+    int vehicle = -1;
+    int request = -1;           // index of the EmsRequest served
+    int zone = -1;              // pickup node
+    long long people = 0;
+    int start = 0;              // minute the van set off on this run
+    std::vector<Leg> inbound;   // empty run to the pickup
+    int pickupStart = 0;        // van arrives at the pickup
+    int pickupDone = 0;         // loading finished
+    std::vector<Leg> outbound;  // loaded run to the shelter
+    int shelter = -1;
+    int arrival = -1;
+    // Set when an event cut the loaded run short: the van waits at `node`
+    // from `ready` with its passengers until it is re-routed.
+    bool rerouting = false;
+    bool stranded = false;      // loaded but no shelter with room is reachable
+    int node = -1, ready = 0;
+};
+
 struct EventLog {
     int time = 0;
     std::string text;
-    long long vehiclesReplanned = 0;
+    long long vehiclesReplanned = 0;  // cars whose unstarted legs were re-planned
+    long long emsTripsReplanned = 0;  // EMS runs cut short and re-planned
 };
 
 struct PlanResult {
-    std::vector<Convoy> committed;   // groups with a complete trip to a shelter
-    std::vector<Convoy> stranded;    // groups the planner could not place
+    std::vector<Convoy> committed;    // car groups with a complete trip to a shelter
+    std::vector<Convoy> stranded;     // car groups the planner could not place
+    std::vector<EmsVehicle> emsVehicles;
+    std::vector<EmsTrip> emsTrips;    // completed EMS runs (and any stranded aboard)
+    std::vector<EmsRequest> emsLeft;  // EMS pickups never made
     std::vector<long long> shelterUsed;
     std::vector<EventLog> events;
-    int completionMin = 0;           // latest arrival among committed groups
+    int carCompletionMin = 0;         // latest car arrival
+    int emsCompletionMin = 0;         // latest EMS drop-off
+    int completionMin = 0;            // the later of the two
 };
 
 class Planner {
@@ -73,9 +117,10 @@ public:
 
     // --- Queries used by the report, valid after run() ---
     int channelCount() const { return static_cast<int>(usage_.size()); }
-    int channelOf(int road, int fromNode) const;
-    int roadOfChannel(int ch) const { return opt_.sharedCapacity ? ch : ch / 2; }
-    int slotCapacity(int road, int t) const;      // vehicles allowed to enter in minute t
+    int channelOf(int road, int fromNode) const { return 2 * road + dirOf(road, fromNode); }
+    static int roadOfChannel(int ch) { return ch / 2; }
+    int slotCapacity(int road, int t) const;      // road's full capacity in minute t
+    int effectiveCapacity(int ch, int t) const;   // this direction's limit given the other's use
     int used(int ch, int t) const;                // vehicles that entered in minute t
     int usageLength(int ch) const { return static_cast<int>(usage_[ch].size()); }
     double factorAt(int road, int t) const;       // condition multiplier in force at minute t
@@ -86,27 +131,47 @@ public:
 private:
     struct Path {
         int arrival = -1;
-        int shelter = -1;
+        int target = -1;
         std::vector<Leg> legs;
     };
+    using TargetFn = std::function<bool(int node, int t)>;
 
+    int dirOf(int road, int fromNode) const { return fromNode == sc_.roads[road].a ? 0 : 1; }
+    int halfSlot(int road, int dir, int t) const;
+    int freeSlots(int road, int from, int t) const;
     int earliestEntry(int road, int from, int t) const;
     int travelTime(int road, int ch, int t) const;
+    bool earliestPath(int from, int ready, const TargetFn& isTarget, Path& best) const;
+    void reserve(const std::vector<Leg>& legs, long long vehicles, int sign = 1);
+    long long shelterRoom(int shelter) const { return sc_.shelterCapacity[shelter] - shelterUsed_[shelter]; }
+
+    // Cars
     long long vehiclesShelterAccepts(int shelter, const Convoy& c) const;
     static long long peopleFor(const Convoy& c, long long vehicles);
-    bool findPath(const Convoy& c, Path& best) const;
     void commit(size_t pendingIdx, const Path& p);
-    void planPending();
+    void planCars();
+
+    // EMS
+    void addPopulation(int node, int t, long long people);
+    void planEms();
+
+    // Events
     void applyEvent(const Event& ev, int t, std::vector<std::string>& notes);
-    long long releaseFrom(int t);
+    long long releaseFrom(int t, long long& emsReleased);
 
     const Scenario& sc_;
     PlannerOptions opt_;
     std::vector<std::vector<int>> adj_;                       // node -> incident roads
     std::vector<std::vector<std::pair<int, double>>> sched_;  // road -> (from minute, factor)
     std::vector<int> closedFrom_;                             // shelter node -> closing minute
-    std::vector<std::vector<int>> usage_;                     // channel -> vehicles per minute
+    std::vector<std::vector<int>> usage_;                     // 2*road+dir -> vehicles per minute
     std::vector<Convoy> pending_;
     std::vector<Convoy> committed_;
     std::vector<long long> shelterUsed_;
+
+    std::vector<EmsVehicle> vans_;
+    std::vector<int> vanNode_, vanReady_;     // where/when each van is next free
+    std::vector<bool> vanRetired_, vanBusy_;  // can't reach anyone / carrying re-routed passengers
+    std::vector<EmsRequest> requests_;
+    std::vector<EmsTrip> trips_;
 };

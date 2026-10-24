@@ -11,6 +11,9 @@ AI-assisted (GitHub Copilot). A separate, disconnected site for EMS operators. I
 - `.env` (git-ignored) / `.env.example` – EMS login settings (`EMS_USER`, `EMS_PASSWORD_HASH`, `SESSION_SECRET`, `COOKIE_SECURE`).
 - Map: Leaflet 1.9.4 (unpkg) with OpenStreetMap tiles; no API key.
 
+## Sign-in
+`auth.js` checks `EMS_USER` / `EMS_PASSWORD_HASH` (scrypt) and issues a signed session cookie. A **Continue as demo operator** button (`POST /login/demo`) signs in without a password; it is on unless `DEMO_LOGIN=false`, and the server starts with only the demo button when no account is configured. `GET /login/options` tells the login page which methods are on.
+
 ## Layers (each toggled by a checkbox, all on by default)
 1. **Shelter locations** – blue dot per shelter; click for name and capacity.
 2. **Person heatmap** – custom canvas Leaflet layer (`HeatLayer`). Each person is a soft radial blob; alpha is accumulated, then mapped through a blue→red palette. Redrawn on pan/zoom (`moveend`/`zoomend`).

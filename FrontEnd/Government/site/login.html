@@ -22,6 +22,11 @@
       <input id="password" name="password" type="password" autocomplete="current-password" required style="display:block;width:100%;margin:4px 0 16px">
       <button class="btn" type="submit">Sign in</button>
     </form>
+    <form id="demo-form" class="card demo-card" method="post" action="/login/demo" hidden>
+      <h2>Demo</h2>
+      <p class="hint">For presentations: opens the dashboard as a demo operator without a password.</p>
+      <button class="btn primary" type="submit">Continue as demo operator</button>
+    </form>
   </main>
   <script src="/login.js"></script>
 </body>

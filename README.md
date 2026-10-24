@@ -29,6 +29,23 @@ to `scenarios/initial_report.txt`.
 | `--risk-aware` | Learn road/shelter/zone risk from simulated disasters → `<scenario>_riskaware.txt` |
 | `--seed S`, `--types LIST`, `--learn-runs N`, `--tune-runs N`, `--test-runs N` | Simulation settings |
 
+## Presentation demo (Bridgewater, NS)
+
+**[docs/demo.html](docs/demo.html)** is the presentation: intro, a map fly-in
+to Bridgewater, research mode over simulated disasters, a live replay of the
+same wildfire under three planners (react only / with research / best
+possible) and the assumptions. Arrow keys or click to advance. It needs
+internet for map tiles; serve `docs/` (`python -m http.server --directory docs`)
+so its data files load.
+
+The data is rebuilt in three steps:
+
+| Step | Command | Writes |
+|---|---|---|
+| Scenario from census, OSM and REMO data | `python tools/build_bridgewater.py` | `scenarios/bridgewater/`, `docs/data/bridgewater_geo.js` |
+| Research, suggestions, held-out test, replay (~2 min) | build and run `tools/demo_export.cpp` (command at the top of the file) with `8 3` | `docs/data/bridgewater_runs.js` |
+| Best-possible LP bound (~20 min, parallel) | `python tools/optimal_bound.py` | `docs/data/bridgewater_optimal.js` |
+
 ## Web front ends
 
 Run `npm start` for the citizen route finder, `npm run start:ems` for the
@@ -36,6 +53,13 @@ authenticated operations dashboard, or `npm run start:all` for both. Each
 server runs the planner on the root `input.txt` scenario and serves its JSON
 plan to the browser; the dashboard displays the planner's population,
 shelter assignments, EMS positions, stranded groups, and convoy routes.
+
+**Signing in to the EMS dashboard.** The login page has a **Continue as demo
+operator** button, so the dashboard opens without a password for demos; it
+works even with no `FrontEnd/Government/.env`. For a real operator account,
+copy `.env.example` to `.env`, set `EMS_USER`, and set `EMS_PASSWORD_HASH`
+from `node FrontEnd/Government/hash-password.js <password>`. Set
+`DEMO_LOGIN=false` to remove the demo button and require the password.
 
 **Live incidents.** EMS operators report road closures or slowdowns, shelter
 closures and extra people from the dashboard. Each incident is checked by

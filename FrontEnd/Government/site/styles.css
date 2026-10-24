@@ -103,3 +103,4 @@ body.ems { display: flex; flex-direction: column; height: 100vh; }
 .legend-icon > span { transform: none; position: static; width: 22px; height: 22px; box-shadow: none; }
 .legend-icon svg { width: 15px; height: 15px; }
 .legend-icon.closed > span::after { width: 24px; }
+.demo-card { margin-top: 16px; border-left: 4px solid var(--ns-yellow); }

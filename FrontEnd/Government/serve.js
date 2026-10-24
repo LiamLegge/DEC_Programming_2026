@@ -21,9 +21,11 @@ const auth = createAuth({
   passwordHash: process.env.EMS_PASSWORD_HASH,
   secret: process.env.SESSION_SECRET,
   secureCookie: process.env.COOKIE_SECURE === "true",
+  // On unless DEMO_LOGIN=false; turn it off for anything beyond a demo
+  demo: process.env.DEMO_LOGIN !== "false",
 });
 // Only the login page and its assets are reachable without a session
-const PUBLIC_FILES = new Set(["/login", "/login.js", "/styles.css"]);
+const PUBLIC_FILES = new Set(["/login", "/login.js", "/styles.css", "/login/options"]);
 
 const root = path.join(__dirname, "site");
 const live = createLivePlan();
@@ -43,6 +45,15 @@ const server = http
   .createServer((req, res) => {
     const pathname = new URL(req.url, "http://localhost").pathname;
     if (pathname === "/login" && req.method === "POST") return handleLogin(req, res);
+    if (pathname === "/login/demo" && req.method === "POST") {
+      const result = auth.demoLogin();
+      res.writeHead(303, result.ok ? { "Set-Cookie": result.cookie, Location: "/" } : { Location: "/login" }).end();
+      return;
+    }
+    if (pathname === "/login/options" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ demo: auth.demo, password: auth.hasPassword }));
+      return;
+    }
     if (pathname === "/logout" && req.method === "POST") {
       res.writeHead(303, { "Set-Cookie": auth.logoutCookie(), Location: "/login" }).end();
       return;
@@ -116,4 +127,5 @@ server.on("error", (err) => {
 // No host given: listens on both IPv4 and IPv6 so "localhost" works either way
 server.listen(port, () => {
   console.log(`EMS site running at http://localhost:${port}`);
+  if (auth.demo) console.log("Demo sign-in is ON (anyone can open the dashboard). Set DEMO_LOGIN=false to require a password.");
 });

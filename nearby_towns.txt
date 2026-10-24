@@ -1,0 +1,53 @@
+Nearby towns and communities for input longitude 44.37856, latitude 44.37856:
+Source: OpenStreetMap contributors (openstreetmap.org)
+
+1. Новоникольский (hamlet)
+   Longitude: 44.360233
+   Latitude: 44.381115
+   Straight-line distance: 1.5 km
+
+2. Садовый (hamlet)
+   Longitude: 44.412491
+   Latitude: 44.391983
+   Straight-line distance: 3.1 km
+
+3. Ольгино (village)
+   Longitude: 44.402715
+   Latitude: 44.3325957
+   Straight-line distance: 5.5 km
+
+4. Ольгино (village)
+   Longitude: 44.4060567
+   Latitude: 44.3286325
+   Straight-line distance: 6.0 km
+
+5. Варениковское (village)
+   Longitude: 44.346584
+   Latitude: 44.461681
+   Straight-line distance: 9.6 km
+
+6. Варениковское (village)
+   Longitude: 44.3427569
+   Latitude: 44.46247
+   Straight-line distance: 9.8 km
+
+7. Никольское (village)
+   Longitude: 44.274918
+   Latitude: 44.429474
+   Straight-line distance: 10.0 km
+
+8. Никольское (village)
+   Longitude: 44.2712197
+   Latitude: 44.4289372
+   Straight-line distance: 10.2 km
+
+9. Зелёная Роща (village)
+   Longitude: 44.435486
+   Latitude: 44.289864
+   Straight-line distance: 10.9 km
+
+10. Зелёная Роща (village)
+   Longitude: 44.4416552
+   Latitude: 44.2915246
+   Straight-line distance: 10.9 km
+

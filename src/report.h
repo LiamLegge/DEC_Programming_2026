@@ -19,3 +19,6 @@ struct ReportInput {
 };
 
 void writeReport(std::ostream& out, const ReportInput& in);
+
+// Writes the same plan as JSON, for the animated viewer (docs/viewer.html).
+void writeJson(std::ostream& out, const ReportInput& in);

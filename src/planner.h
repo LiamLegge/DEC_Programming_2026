@@ -80,6 +80,8 @@ public:
     int usageLength(int ch) const { return static_cast<int>(usage_[ch].size()); }
     double factorAt(int road, int t) const;       // condition multiplier in force at minute t
     bool shelterOpenAt(int node, int t) const { return t < closedFrom_[node]; }
+    int shelterClosedFrom(int node) const { return closedFrom_[node]; }
+    const std::vector<std::pair<int, double>>& schedule(int road) const { return sched_[road]; }
 
 private:
     struct Path {

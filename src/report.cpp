@@ -254,3 +254,73 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     }
     out << RULE << "\n";
 }
+
+namespace {
+
+std::string jsonStr(const std::string& s) {
+    std::string out = "\"";
+    for (char c : s) {
+        if (c == '"' || c == '\\') { out += '\\'; out += c; }
+        else if (c == '\n') out += "\\n";
+        else if (static_cast<unsigned char>(c) < 0x20) out += ' ';
+        else out += c;
+    }
+    return out + "\"";
+}
+
+}  // namespace
+
+void writeJson(std::ostream& out, const ReportInput& in) {
+    const Scenario& sc = in.sc;
+    const PlanResult& plan = in.plan;
+    const int n = static_cast<int>(sc.nodes.size());
+    auto sep = [](size_t i) { return i ? "," : ""; };
+
+    out << "{\n\"source\":\"cpp\",\"scenario\":" << jsonStr(sc.name) << ",\"occupancy\":" << sc.occupancy
+        << ",\"options\":{\"foresight\":" << (in.opt.foresight ? "true" : "false")
+        << ",\"bpr\":" << (in.opt.bpr ? "true" : "false")
+        << ",\"sharedCapacity\":" << (in.opt.sharedCapacity ? "true" : "false") << "},\n";
+
+    out << "\"nodes\":[";
+    for (int i = 0; i < n; ++i) {
+        int closed = in.planner.shelterClosedFrom(i);
+        out << sep(i) << "{\"name\":" << jsonStr(sc.nodes[i]) << ",\"shelter\":" << (sc.isShelter[i] ? "true" : "false")
+            << ",\"capacity\":" << sc.shelterCapacity[i] << ",\"population\":" << sc.population[i]
+            << ",\"closedFrom\":" << (closed > 1000000 ? -1 : closed) << "}";
+    }
+    out << "],\n\"roads\":[";
+    for (size_t r = 0; r < sc.roads.size(); ++r) {
+        const Road& road = sc.roads[r];
+        out << sep(r) << "{\"id\":" << jsonStr(road.id) << ",\"a\":" << road.a << ",\"b\":" << road.b
+            << ",\"capacityVehHr\":" << road.capacityVehHr << ",\"travelMin\":" << road.travelMin << ",\"schedule\":[";
+        const auto& s = in.planner.schedule(static_cast<int>(r));
+        for (size_t k = 0; k < s.size(); ++k) out << sep(k) << "[" << s[k].first << "," << s[k].second << "]";
+        out << "]}";
+    }
+    out << "],\n\"events\":[";
+    for (size_t i = 0; i < plan.events.size(); ++i)
+        out << sep(i) << "{\"time\":" << plan.events[i].time << ",\"text\":" << jsonStr(plan.events[i].text)
+            << ",\"vehiclesReplanned\":" << plan.events[i].vehiclesReplanned << "}";
+    out << "],\n\"convoys\":[";
+    for (size_t i = 0; i < plan.committed.size(); ++i) {
+        const Convoy& c = plan.committed[i];
+        out << sep(i) << "\n{\"origin\":" << c.origin << ",\"start\":" << c.start << ",\"shelter\":" << c.shelter
+            << ",\"vehicles\":" << c.vehicles << ",\"people\":" << c.people << ",\"arrival\":" << c.arrival
+            << ",\"legs\":[";
+        for (size_t k = 0; k < c.legs.size(); ++k) {
+            const Leg& l = c.legs[k];
+            out << sep(k) << "[" << l.road << "," << l.from << "," << l.to << "," << l.enter << "," << l.exit << "]";
+        }
+        out << "]}";
+    }
+    out << "],\n\"stranded\":[";
+    for (size_t i = 0; i < plan.stranded.size(); ++i)
+        out << sep(i) << "{\"node\":" << plan.stranded[i].node << ",\"origin\":" << plan.stranded[i].origin
+            << ",\"people\":" << plan.stranded[i].people << "}";
+    out << "],\n\"shelterUsed\":[";
+    for (int i = 0; i < n; ++i) out << sep(i) << plan.shelterUsed[i];
+    out << "],\n\"completionMin\":" << plan.completionMin << ",\"lowerBoundMin\":" << in.before.lowerBoundMin
+        << ",\"maxFlowVehHr\":" << in.before.maxFlowVehHr << ",\"cutRoads\":[";
+    for (size_t i = 0; i < in.before.cutRoads.size(); ++i) out << sep(i) << in.before.cutRoads[i];
+    out << "]\n}\n";
+}

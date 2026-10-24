@@ -1,0 +1,1670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evacuation Planner Explained</title>
+<style>
+:root {
+  --bg: #f7f6f2; --surface: #ffffff; --surface-2: #f0eee8; --ink: #1d1d1b; --ink-2: #55534d; --ink-3: #8a877f;
+  --line: #dedbd2; --accent: #c2410c; --accent-soft: #fde7da; --good: #15803d; --warn: #b45309; --bad: #b91c1c;
+  --edge: #b9b5aa; --canvas: #fbfaf7; --code: #f1efe9;
+  --z1: #2563eb; --z2: #c026d3; --z3: #0d9488; --z4: #ca8a04; --z5: #7c3aed; --z6: #db2777; --z7: #0891b2; --z8: #65a30d;
+  --radius: 10px; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141412; --surface: #1d1c1a; --surface-2: #262522; --ink: #ecebe6; --ink-2: #b4b1a8; --ink-3: #7f7c74;
+    --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
+    --edge: #55534d; --canvas: #191917; --code: #23221f;
+    --z1: #60a5fa; --z2: #e879f9; --z3: #2dd4bf; --z4: #facc15; --z5: #a78bfa; --z6: #f472b6; --z7: #22d3ee; --z8: #a3e635;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141412; --surface: #1d1c1a; --surface-2: #262522; --ink: #ecebe6; --ink-2: #b4b1a8; --ink-3: #7f7c74;
+  --line: #34332f; --accent: #fb923c; --accent-soft: #3a2416; --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
+  --edge: #55534d; --canvas: #191917; --code: #23221f;
+  --z1: #60a5fa; --z2: #e879f9; --z3: #2dd4bf; --z4: #facc15; --z5: #a78bfa; --z6: #f472b6; --z7: #22d3ee; --z8: #a3e635;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--code); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; line-height: 1.5; margin: 0; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0 0 12px; }
+h2 { font-size: 1.7rem; margin: 0 0 6px; }
+h3 { font-size: 1.1rem; margin: 22px 0 6px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; gap: 18px; height: 52px; overflow-x: auto; white-space: nowrap; }
+header.top b { font-size: 0.95rem; }
+header.top nav { display: flex; gap: 14px; font-size: 0.88rem; }
+header.top nav a { color: var(--ink-2); text-decoration: none; }
+header.top nav a:hover { color: var(--accent); }
+.hero { padding: 56px 0 30px; }
+.hero p.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 760px; margin: 0; }
+.pill { display: inline-block; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+section { padding: 44px 0; border-top: 1px solid var(--line); }
+section > .wrap > p.sub { color: var(--ink-2); max-width: 780px; margin: 0 0 22px; }
+.grid { display: grid; gap: 14px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.card h4 { margin: 0 0 4px; font-size: 1rem; }
+.card .tag { font-size: 0.75rem; color: var(--ink-3); }
+.card ul { margin: 8px 0 0; padding-left: 18px; }
+.card li { margin: 2px 0; }
+.card.chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.pro { color: var(--good); } .con { color: var(--bad); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.9rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr.chosen td { background: var(--accent-soft); }
+.y { color: var(--good); font-weight: 600; } .n { color: var(--bad); font-weight: 600; } .m { color: var(--warn); font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.callout { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; margin: 16px 0; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+.steps li { counter-increment: s; position: relative; padding: 0 0 12px 40px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 0.85rem; display: grid; place-items: center; }
+svg.diagram { width: 100%; height: auto; display: block; }
+svg.diagram text { fill: var(--ink); font: 13px system-ui, sans-serif; }
+svg.diagram .muted { fill: var(--ink-3); font-size: 11.5px; }
+svg.diagram .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg.diagram .box.hot { stroke: var(--accent); stroke-width: 2; }
+svg.diagram .arrow { stroke: var(--ink-3); stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+svg.diagram .ahead { fill: var(--ink-3); }
+
+/* ---------- viewer ---------- */
+.viewer { display: grid; grid-template-columns: 300px 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .viewer { grid-template-columns: 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.panel h4 { margin: 0 0 8px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.panel + .panel { margin-top: 12px; }
+label.opt { display: flex; gap: 8px; align-items: flex-start; font-size: 0.88rem; margin: 6px 0; cursor: pointer; }
+label.opt span small { display: block; color: var(--ink-3); font-size: 0.78rem; line-height: 1.35; }
+select, textarea, button, input[type=file] { font: inherit; color: var(--ink); }
+select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); }
+textarea { width: 100%; min-height: 170px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--code); font-family: var(--mono); font-size: 0.76rem; line-height: 1.4; resize: vertical; }
+button { border: 1px solid var(--line); background: var(--surface-2); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; }
+button:hover { border-color: var(--ink-3); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.err { color: var(--bad); font-size: 0.85rem; white-space: pre-wrap; }
+.stage { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius); position: relative; overflow: hidden; }
+.stage canvas { display: block; width: 100%; height: 470px; touch-action: none; }
+@media (max-width: 600px) { .stage canvas { height: 360px; } }
+.banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 92%; text-align: center; }
+.banner.show { opacity: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.12); display: none; max-width: 240px; }
+.clock { position: absolute; left: 12px; bottom: 10px; font: 600 1.4rem var(--mono); color: var(--ink); }
+.clock small { font-size: 0.75rem; color: var(--ink-3); font-weight: 400; }
+.legend { position: absolute; right: 10px; bottom: 8px; font-size: 0.74rem; color: var(--ink-2); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 6px 8px; border-radius: 8px; line-height: 1.5; }
+.legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+.transport { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.transport input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.ticks { position: relative; height: 16px; margin: 2px 0 0; }
+.ticks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.68rem; color: var(--bad); font-weight: 700; cursor: pointer; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.stat b { display: block; font: 600 1.25rem var(--mono); }
+.stat span { font-size: 0.75rem; color: var(--ink-3); }
+.narr { margin-top: 12px; font-size: 0.92rem; min-height: 3em; }
+.chartbox { margin-top: 12px; }
+.chartbox canvas { width: 100%; height: 150px; display: block; }
+.tabs { display: flex; gap: 4px; margin-top: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--ink-2); }
+.tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.tabpane { display: none; padding-top: 12px; }
+.tabpane.on { display: block; }
+.trace { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.trace div { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 0.82rem; cursor: pointer; display: grid; grid-template-columns: 54px 1fr; gap: 8px; }
+.trace div:hover { background: var(--surface-2); }
+.trace div.sel { background: var(--accent-soft); }
+.trace div.ev { color: var(--bad); font-weight: 600; }
+.trace .k { color: var(--ink-3); font-family: var(--mono); }
+.stepdetail { margin-top: 10px; }
+.report pre { max-height: 460px; font-size: 0.78rem; }
+footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <b>DEC 2026 · Evacuation Planner</b>
+  <nav>
+    <a href="#problem">Problem</a><a href="#approaches">Approaches</a><a href="#tradeoffs">Trade-offs</a>
+    <a href="#implementation">How it works</a><a href="#viewer">Live viewer</a><a href="#results">Results</a><a href="#limits">Limits</a>
+  </nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div class="pill">Dalhousie Engineering Competition · Programming case</div>
+  <h1>Routing a community out of harm's way</h1>
+  <p class="lede">The case asks for a program that sends residents to shelters over a road network with limited capacity, and keeps the plan valid when roads close mid-evacuation. This page compares the ways to attack that problem, explains the choices behind our C++ implementation, and lets you <a href="#viewer">run and watch it</a>. The planner in the viewer is a direct JavaScript port of the C++ code and gives identical plans.</p>
+</div></div>
+
+<!-- =============================== PROBLEM =============================== -->
+<section id="problem"><div class="wrap">
+  <h2>The problem, as a graph</h2>
+  <p class="sub">Locations are nodes, roads are undirected edges. Each road has a travel time and a capacity in vehicles per hour, scaled by its condition. Some nodes hold people, some are shelters with a capacity.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h4>Fixed by the case</h4>
+      <ul>
+        <li>Shelter and road capacities can never be exceeded; closed roads can't be used</li>
+        <li>Conditions scale capacity: Normal 100%, Reduced 50%, Hazardous 25%, Closed 0%</li>
+        <li>People become vehicles at a fixed occupancy (2.5 in the samples)</li>
+        <li>Input is only the organizer's <code>.txt</code>; output is one <code>.txt</code> report</li>
+        <li>Report: assignments, roads used, overloads, evacuated, remaining, critical roads, completion time</li>
+        <li>Scoring: 35% optimization, 25% dynamic handling, 20% assumptions, 20% presentation and code</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Left to the team</h4>
+      <ul>
+        <li>The algorithm, and how to weigh 7 objectives that pull against each other</li>
+        <li>Whether a road's capacity is per direction or shared</li>
+        <li>How time is modelled, and what "completion time" means</li>
+        <li>Whether a zone may be split across routes and shelters</li>
+        <li>What happens to vehicles already on a road when it closes</li>
+        <li>What to do when not everyone can be saved</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout">The core tension: <b>the fastest route for each zone is usually the same road</b>, and that road has a hard limit. Every approach below is a different way of trading travel time against that limit.</div>
+</div></section>
+
+<!-- =============================== APPROACHES =============================== -->
+<section id="approaches"><div class="wrap">
+  <h2>Approaches we considered</h2>
+  <p class="sub">Eight families of methods, from the trivial to the exact. They differ in whether they understand capacity, whether they understand <i>time</i> (when each car is where), and how much work they take to build in a competition day without a solver library.</p>
+
+  <div class="grid g3">
+    <div class="card">
+      <h4>1 · Shortest path per zone</h4><div class="tag">Dijkstra / A*</div>
+      <p>Send every zone down its fastest route to the nearest shelter.</p>
+      <ul><li class="pro">Trivial, instant, easy to explain</li><li class="con">Ignores capacity: everyone piles onto the same road</li><li class="con">Breaks constraints 2 and 3 on almost any real input</li></ul>
+    </div>
+    <div class="card">
+      <h4>2 · Max-flow / min-cut</h4><div class="tag">Edmonds–Karp, Dinic</div>
+      <p>Treat roads as pipes. Find the most vehicles per hour that can reach shelters.</p>
+      <ul><li class="pro">Exact, fast, names the bottleneck roads</li><li class="pro">Gives a hard lower bound on completion time</li><li class="con">No travel times and no schedule: a rate, not a plan</li></ul>
+    </div>
+    <div class="card">
+      <h4>3 · Static min-cost flow</h4><div class="tag">Transportation LP, successive shortest paths</div>
+      <p>Route a steady flow from zones to shelters at minimum total travel time.</p>
+      <ul><li class="pro">Optimal assignment, respects shelter capacity</li><li class="con">Steady-state: can't say when anyone arrives</li><li class="con">Completion time must be estimated afterwards</li></ul>
+    </div>
+    <div class="card">
+      <h4>4 · Time-expanded network</h4><div class="tag">Quickest flow, LP / ILP</div>
+      <p>Copy every node once per minute, then solve a flow on the copied graph.</p>
+      <ul><li class="pro">Provably optimal completion time</li><li class="con">Graph size grows by nodes × minutes; needs an LP solver</li><li class="con">Needs a guess of the time horizon up front</li></ul>
+    </div>
+    <div class="card chosen">
+      <h4>5 · CCRP <span class="tag">(what we built)</span></h4><div class="tag">Capacity Constrained Route Planner, Lu, George &amp; Shekhar 2005</div>
+      <p>Greedy over time: route whoever can reach safety soonest, reserve the road capacity they use, repeat.</p>
+      <ul><li class="pro">Never exceeds capacity, by construction</li><li class="pro">Fast, no solver, no horizon guess, handles time-varying capacity</li><li class="con">Heuristic: near-optimal, not guaranteed optimal</li></ul>
+    </div>
+    <div class="card">
+      <h4>6 · Traffic assignment</h4><div class="tag">BPR curves, Frank–Wolfe equilibrium</div>
+      <p>Model congestion as delay: roads slow down as they fill instead of having a hard cap.</p>
+      <ul><li class="pro">The standard transport-planning model; realistic slowdowns</li><li class="con">Soft capacity, so flow can exceed the limit (the case forbids it)</li><li class="con">Static, so it produces no schedule</li></ul>
+    </div>
+    <div class="card">
+      <h4>7 · Simulation + metaheuristics</h4><div class="tag">Genetic algorithm, simulated annealing, ant colony</div>
+      <p>Search over assignments and departure times, scoring each with a traffic simulation.</p>
+      <ul><li class="pro">Any objective weighting; can model anything</li><li class="con">Slow, random, many parameters to tune</li><li class="con">Hard to justify to judges ("the GA found it")</li></ul>
+    </div>
+    <div class="card">
+      <h4>8 · Rolling-horizon re-planning</h4><div class="tag">Model predictive control pattern</div>
+      <p>Not a solver itself: re-run whichever planner you use each time conditions change, starting from where everyone is now.</p>
+      <ul><li class="pro">Uses only information you'd really have at that moment</li><li class="pro">Works with any planner; we wrap CCRP in it</li><li class="con">Re-plans can reshuffle trips the event didn't affect</li></ul>
+    </div>
+  </div>
+
+  <h3>Side by side</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Approach</th><th>Hard road caps</th><th>Schedule over time</th><th>Mid-run events</th><th>Optimal?</th><th>Speed</th><th>Build effort in one day</th><th>Easy to explain</th></tr></thead>
+    <tbody>
+      <tr><td>Shortest path</td><td class="n">No</td><td class="m">Partial</td><td class="m">Re-run</td><td class="n">No</td><td class="y">Instant</td><td class="y">Low</td><td class="y">Yes</td></tr>
+      <tr><td>Max-flow / min-cut</td><td class="y">Yes</td><td class="n">No</td><td class="m">Re-run</td><td class="y">For throughput</td><td class="y">Fast</td><td class="y">Low–med</td><td class="y">Yes</td></tr>
+      <tr><td>Static min-cost flow</td><td class="y">Yes (as rates)</td><td class="n">No</td><td class="m">Re-run</td><td class="y">For static cost</td><td class="y">Fast</td><td class="m">Medium</td><td class="m">Mostly</td></tr>
+      <tr><td>Time-expanded LP</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Built in</td><td class="y">Yes</td><td class="m">Slow on big graphs</td><td class="n">High (solver)</td><td class="m">Hard</td></tr>
+      <tr class="chosen"><td><b>CCRP</b> (+ re-planning)</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="m">Near</td><td class="y">Fast</td><td class="y">Medium</td><td class="y">Yes, step by step</td></tr>
+      <tr><td>Traffic assignment (BPR)</td><td class="n">Soft</td><td class="n">No</td><td class="m">Re-run</td><td class="m">Equilibrium</td><td class="y">Fast</td><td class="m">Medium</td><td class="m">Mostly</td></tr>
+      <tr><td>Simulation + metaheuristic</td><td class="m">If penalized</td><td class="y">Yes</td><td class="y">Yes</td><td class="n">No guarantee</td><td class="n">Slow</td><td class="n">High</td><td class="n">Hard</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><b>Why CCRP:</b> it is the only option that satisfies the hard constraints, produces a timed plan, handles changing capacity, and can be coded and explained within the competition. We then <b>borrowed the best parts of two others</b>: max-flow (2) to name bottlenecks and to measure how far our plan is from the theoretical best, and the BPR curve (6) as an optional congestion delay.</div>
+</div></section>
+
+<!-- =============================== TRADE-OFFS =============================== -->
+<section id="tradeoffs"><div class="wrap">
+  <h2>Design decisions and their trade-offs</h2>
+  <p class="sub">Choosing CCRP still leaves many smaller decisions. Each one below is also an "engineering assumption" the judges will ask about. Rows marked with a flag can be switched in the viewer so you can show their effect.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Decision</th><th>What we chose</th><th>Alternative</th><th>Trade-off</th></tr></thead>
+    <tbody>
+      <tr><td>Time resolution</td><td>1-minute slots</td><td>5-minute slots, or continuous time</td><td>Matches the whole-minute travel times in the data. Finer is exact but slower; coarser rounds every trip up.</td></tr>
+      <tr><td>Spreading hourly capacity</td><td><code>⌊r(t+1)/60⌋ − ⌊rt/60⌋</code> vehicles in minute <i>t</i></td><td>Fractional <code>r/60</code> per minute</td><td>Whole vehicles only, and any 60 consecutive minutes admit exactly the hourly rate (500/h → 8 or 9 per minute).</td></tr>
+      <tr><td>Road direction <small>(flag)</small></td><td>Each direction gets the full capacity</td><td><code>--shared-capacity</code>: both directions share it</td><td>Per direction suits two-lane roads; shared is conservative. Initial scenario: 73 vs 77 min.</td></tr>
+      <tr><td>Waiting</td><td>Vehicles may wait at a node for road space</td><td>No waiting; reject full roads</td><td>Keeps the time-dependent Dijkstra exact and models queuing. Ignores how many cars an intersection can physically hold.</td></tr>
+      <tr><td>Who goes next</td><td>Whoever can reach a shelter <b>earliest</b></td><td>Largest zone first, most-at-risk first</td><td>The CCRP rule; it targets completion time. It has no notion of risk priority (e.g. a zone next to the fire).</td></tr>
+      <tr><td>Splitting zones</td><td>Zones split freely across routes and shelters</td><td>One route per zone</td><td>Much better throughput, but more instructions for officials to relay. The report groups identical routes back together.</td></tr>
+      <tr><td>People → vehicles</td><td>Round up per zone; split groups carry a proportional share</td><td>Round per split; fractional vehicles</td><td>Never under-counts vehicles; a zone's last car may be part-empty.</td></tr>
+      <tr><td>Residents at a shelter node</td><td>Shelter in place, up to its capacity</td><td>Evacuate them too</td><td>Uses no road capacity; Node B's 600 take 600 of Shelter B's 1,500 beds.</td></tr>
+      <tr><td>Congestion <small>(flag)</small></td><td>Hard caps only by default</td><td><code>--bpr</code>: <code>t₀·(1+0.15(v/c)⁴)</code> on last hour's load</td><td>Hard caps already respect the constraint exactly. BPR adds realism, but its estimate is approximate inside a greedy planner.</td></tr>
+      <tr><td>When events are known <small>(flag)</small></td><td>Reactive: learned when they happen</td><td><code>--foresight</code>: all events known at t=0</td><td>Reactive is honest about real information; foresight shows the value of an early warning.</td></tr>
+      <tr><td>What gets re-planned</td><td>Every trip leg not started by T</td><td>Only trips using the affected road</td><td>Simple and always consistent (freed capacity gets reused), but may reshuffle unaffected trips.</td></tr>
+      <tr><td>Cars on a road that closes</td><td>Allowed to finish that road</td><td>Turned back mid-road</td><td>Avoids "teleporting" cars; assumes closures leave time to clear the road.</td></tr>
+      <tr><td>Closing shelter</td><td>Keeps people inside and cars on their final road</td><td>Evict everyone</td><td>Realistic for a "stop admitting" order.</td></tr>
+      <tr><td>Measuring quality</td><td>Max-flow lower bound in every report</td><td>No benchmark</td><td>Lets us say "within X% of the best possible", which is strong evidence for the 35% optimization score.</td></tr>
+      <tr><td>Input handling</td><td>Tolerant parser that notes every guess</td><td>Strict parser</td><td>The sample files contain inconsistencies (events only in comments, zone G with no roads, a trailing comma). New files may too.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- =============================== IMPLEMENTATION =============================== -->
+<section id="implementation"><div class="wrap">
+  <h2>How our implementation works</h2>
+  <p class="sub">Five C++ modules, about 1,100 lines. The pipeline runs top to bottom once per scenario file.</p>
+
+  <svg class="diagram" viewBox="0 0 1100 250" role="img" aria-label="Pipeline: input file to parser to planner to report, with max-flow analysis on the side">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+    <rect class="box" x="10" y="40" width="150" height="70" rx="10"/><text x="85" y="70" text-anchor="middle">scenario.txt</text><text class="muted" x="85" y="90" text-anchor="middle">organizer input</text>
+    <rect class="box" x="210" y="40" width="170" height="70" rx="10"/><text x="295" y="70" text-anchor="middle">parser.cpp</text><text class="muted" x="295" y="90" text-anchor="middle">tolerant reader → Scenario</text>
+    <rect class="box hot" x="430" y="20" width="250" height="110" rx="10"/><text x="555" y="48" text-anchor="middle" style="font-weight:600">planner.cpp (CCRP)</text>
+    <text class="muted" x="555" y="70" text-anchor="middle">time-dependent Dijkstra</text><text class="muted" x="555" y="88" text-anchor="middle">reserve capacity per minute</text><text class="muted" x="555" y="106" text-anchor="middle">events → release → re-plan</text>
+    <rect class="box" x="730" y="40" width="170" height="70" rx="10"/><text x="815" y="70" text-anchor="middle">report.cpp</text><text class="muted" x="815" y="90" text-anchor="middle">checks + formatting</text>
+    <rect class="box" x="950" y="15" width="140" height="55" rx="10"/><text x="1020" y="40" text-anchor="middle">report.txt</text><text class="muted" x="1020" y="58" text-anchor="middle">required output</text>
+    <rect class="box" x="950" y="85" width="140" height="55" rx="10"/><text x="1020" y="110" text-anchor="middle">plan.json</text><text class="muted" x="1020" y="128" text-anchor="middle">--json, for this viewer</text>
+    <rect class="box" x="430" y="170" width="250" height="65" rx="10"/><text x="555" y="198" text-anchor="middle">maxflow.cpp (Dinic)</text><text class="muted" x="555" y="217" text-anchor="middle">bottleneck roads + lower bound</text>
+    <path class="arrow" d="M160 75 H205"/><path class="arrow" d="M380 75 H425"/><path class="arrow" d="M680 75 H725"/>
+    <path class="arrow" d="M900 65 L945 45"/><path class="arrow" d="M900 85 L945 108"/>
+    <path class="arrow" d="M295 110 V202 H425"/><path class="arrow" d="M680 202 H815 V115"/>
+  </svg>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div>
+      <h3>The CCRP loop</h3>
+      <pre>pending = one group per populated node, ready at t=0
+while some group can still reach a shelter:
+    for each pending group g:
+        p[g] = earliest-arrival path from g's node, leaving
+               no sooner than g.ready, to an open shelter with room
+    g* = the group whose path arrives first
+    flow = min(g*.vehicles,
+               room left at the shelter,
+               free slots on every road at the minute it's entered)
+    reserve those slots, add the people to the shelter
+    g*.vehicles -= flow   (drop the group once it's empty)</pre>
+      <p>The path search is Dijkstra where "distance" is <b>clock time</b>. Relaxing a road from node <i>u</i> at time <i>t</i> finds the first minute ≥ <i>t</i> with a free slot, so a full road means waiting, not failure. A road that is closed for good is skipped.</p>
+    </div>
+    <div>
+      <h3>When an event fires at minute T</h3>
+      <ol class="steps">
+        <li><b>Apply it.</b> Change the road's capacity schedule from T on, close the shelter from T, or add a new group of people ready at T.</li>
+        <li><b>Release the future.</b> Every reserved leg that starts at or after T is cancelled and its slots freed. Legs already under way are kept.</li>
+        <li><b>Re-queue.</b> Each affected group becomes pending again at the node it is at (or will reach) at T, so U-turns happen naturally.</li>
+        <li><b>Re-plan.</b> Run the same CCRP loop with the new conditions. Nothing before T is ever changed.</li>
+      </ol>
+      <h3>Guarantees the report re-checks</h3>
+      <ul>
+        <li>No road direction ever admits more vehicles in a minute than its slot capacity</li>
+        <li>No leg enters a road while its condition is Closed</li>
+        <li>No shelter receives more people than its capacity</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Files</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>File</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/model.h</code></td><td>Scenario, Road and Event structs; node and road lookups</td></tr>
+      <tr><td><code>src/parser.cpp</code></td><td>Reads keys, the ROADS table, events in <code>#</code> comments or an <code>EVENTS:</code> block, conditions like <code>Reduced (50%)</code>; records every guess it makes</td></tr>
+      <tr><td><code>src/planner.cpp</code></td><td>Slot capacities, time-dependent Dijkstra, CCRP loop, event application, release and re-planning</td></tr>
+      <tr><td><code>src/maxflow.cpp</code></td><td>Dinic max-flow, min-cut roads, free-flow travel bound, combined lower bound</td></tr>
+      <tr><td><code>src/report.cpp</code></td><td>Groups convoys into route instructions, rolling 60-minute utilization, capacity checks, assumptions, and the JSON export</td></tr>
+      <tr><td><code>src/main.cpp</code></td><td>Command line: <code>evac file.txt [-o out.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]</code></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- =============================== VIEWER =============================== -->
+<section id="viewer"><div class="wrap">
+  <h2>Live viewer</h2>
+  <p class="sub">Pick a scenario, edit it if you like, set the options and press <b>Run planner</b>. The plan runs in your browser with the JavaScript port of the C++ planner. Press play to watch vehicles move, roads fill up, and events force a re-plan. Drag nodes to tidy the layout, and hover a road for details. You can also load a <code>plan.json</code> exported by <code>evac --json</code> to replay the C++ program's own output.</p>
+
+  <div class="viewer">
+    <div>
+      <div class="panel">
+        <h4>Scenario</h4>
+        <select id="preset"></select>
+        <textarea id="scenarioText" spellcheck="false" aria-label="Scenario file text"></textarea>
+      </div>
+      <div class="panel">
+        <h4>Options</h4>
+        <label class="opt"><input type="checkbox" id="optForesight"><span>Foresight <small>Know every event at t=0 instead of reacting when it happens</small></span></label>
+        <label class="opt"><input type="checkbox" id="optBpr"><span>BPR congestion <small>Roads slow down as they fill: t₀·(1+0.15(v/c)⁴)</small></span></label>
+        <label class="opt"><input type="checkbox" id="optShared"><span>Shared capacity <small>Both directions of a road share one capacity</small></span></label>
+        <div class="row" style="margin-top:10px">
+          <button class="primary" id="runBtn">Run planner</button>
+          <label class="row" style="font-size:.82rem;cursor:pointer"><input type="file" id="jsonFile" accept=".json,application/json" style="display:none"><span style="text-decoration:underline">Load C++ plan.json</span></label>
+        </div>
+        <div class="err" id="err"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="net"></canvas>
+        <div class="banner" id="banner"></div>
+        <div class="tip" id="tip"></div>
+        <div class="clock" id="clock">t = 0 <small>min</small></div>
+        <div class="legend">
+          <div><i style="background:var(--edge)"></i>idle road</div>
+          <div><i style="background:var(--good)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i>use in last 60 min</div>
+          <div><i style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>closed / reduced</div>
+          <div>● convoy (size ∝ vehicles, colour = origin)</div>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="playBtn" aria-label="Play">▶ Play</button>
+        <button id="restartBtn" aria-label="Restart">⟲</button>
+        <input type="range" id="scrub" min="0" max="100" step="0.1" value="0" aria-label="Time">
+        <label style="font-size:.82rem">Speed <select id="speed" style="width:auto">
+          <option value="2">2 min/s</option><option value="5" selected>5 min/s</option><option value="10">10 min/s</option><option value="20">20 min/s</option></select></label>
+      </div>
+      <div class="ticks" id="ticks"></div>
+      <div class="stats" id="stats"></div>
+      <div class="narr" id="narr"></div>
+      <div class="chartbox panel"><h4>People in shelters (line) and vehicles on roads (area) over time</h4><canvas id="chart"></canvas></div>
+
+      <div class="tabs" role="tablist">
+        <button class="on" data-tab="steps">Planner steps</button>
+        <button data-tab="report">Report output</button>
+        <button data-tab="assign">Assignments</button>
+      </div>
+      <div class="tabpane on" id="tab-steps">
+        <div class="row" style="margin-bottom:8px">
+          <button id="stepPlay">▶ Replay planning steps</button>
+          <span style="font-size:.85rem;color:var(--ink-3)">Each line is one CCRP decision. Click one to highlight its path.</span>
+        </div>
+        <div class="trace" id="trace"></div>
+        <div class="stepdetail card" id="stepDetail">Select a step to see why the planner made it.</div>
+      </div>
+      <div class="tabpane report" id="tab-report"><pre id="reportText"></pre></div>
+      <div class="tabpane" id="tab-assign"><div class="tablewrap"><table id="assignTable"></table></div></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- =============================== RESULTS =============================== -->
+<section id="results"><div class="wrap">
+  <h2>Results across modes</h2>
+  <p class="sub">Computed live in this page for every built-in scenario. The lower bound is the max-flow bound on the t=0 network, so the gap shows how close the greedy planner gets to the best any plan could do.</p>
+  <div class="tablewrap"><table id="resultsTable"></table></div>
+  <p style="font-size:.88rem;color:var(--ink-2)">The case's own sample answer for the initial scenario is 145 minutes, and it uses a road (F-B) that doesn't exist in the network. The dynamic scenario can't reach 100% because zone G has no roads in the file; the report says so instead of hiding it.</p>
+</div></section>
+
+<!-- =============================== LIMITS =============================== -->
+<section id="limits"><div class="wrap">
+  <h2>Limitations and next steps</h2>
+  <div class="grid g2">
+    <div class="card"><h4>Known limitations</h4><ul>
+      <li>Greedy: no optimality guarantee (compare against the bound)</li>
+      <li>Routes fragment into many small groups</li>
+      <li>No intersection capacity; queues at nodes are unlimited</li>
+      <li>No risk priority: a zone next to the fire isn't sent first</li>
+      <li>Reactive mode re-plans unaffected trips too</li>
+      <li>Hazardous roads lose capacity but not speed (unless BPR is on)</li>
+    </ul></div>
+    <div class="card"><h4>Improvements worth trying</h4><ul>
+      <li>Merge fragments into a few staged instructions per zone</li>
+      <li>Risk-weighted ordering (earliest arrival × danger)</li>
+      <li>Only release trips that touch the changed road or shelter</li>
+      <li>Contraflow: turn a two-way road into a one-way exit</li>
+      <li>Small time-expanded LP to verify optimality on test files</li>
+      <li>Phased departures to cut queueing at bottlenecks</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Built for the DEC 2026 programming case. Planner: CCRP (Lu, George &amp; Shekhar, 2005) with rolling-horizon re-planning; bound: Dinic max-flow. The JavaScript engine on this page is a port of <code>src/*.cpp</code> and is checked against the C++ executable for identical plans and reports.</div></footer>
+
+<script>
+/*ENGINE-START*/
+// ---------------------------------------------------------------------------
+// Engine: a line-for-line JavaScript port of src/parser.cpp, src/planner.cpp,
+// src/maxflow.cpp and src/report.cpp, so the page can run plans itself.
+// Output has the same shape as `evac --json`, plus a CCRP step trace.
+// ---------------------------------------------------------------------------
+const Engine = (() => {
+  const INF = 536870911; // INT_MAX / 4, as in planner.cpp
+
+  // ---------- parser.cpp ----------
+  const KNOWN_KEYS = new Set(["NODES", "LOCATIONS", "SHELTERS", "SHELTER_CAPACITIES", "POPULATIONS",
+    "POPULATION", "VEHICLE_OCCUPANCY", "IDEAL_EVACUATION_TIME", "IDEAL_TIME", "EVACUATION_POPULATION",
+    "TOTAL_POPULATION", "CLOSED_SHELTERS", "ROADS", "EVENTS", "DYNAMIC_EVENTS"]);
+
+  const splitList = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const toNum = (s) => { const v = parseFloat(String(s).trim()); return Number.isFinite(v) ? v : null; };
+  const llround = (x) => Math.sign(x) * Math.round(Math.abs(x));
+
+  function cleanZoneName(raw) {
+    const name = raw.trim();
+    for (const p of ["ADDED_ZONE_", "NEW_ZONE_", "ZONE_", "ADDED_"])
+      if (name.toUpperCase().startsWith(p) && name.length > p.length) return name.slice(p.length);
+    return name;
+  }
+
+  function keyValue(line) {
+    const m = line.match(/^([A-Z][A-Z0-9_ ]*[A-Z0-9_])\s*:(.*)$/);
+    return m ? { key: m[1].trim(), value: m[2].trim() } : null;
+  }
+
+  function parseCondition(text) {
+    const u = text.trim().toUpperCase();
+    const m = u.match(/(\d+(?:\.\d+)?)\s*%/);
+    const pct = m ? parseFloat(m[1]) / 100 : -1;
+    let factor, label;
+    if (u.includes("CLOSE")) { factor = 0; label = "Closed"; }
+    else if (u.includes("HAZARD")) { factor = 0.25; label = "Hazardous"; }
+    else if (u.includes("REDUC")) { factor = 0.5; label = "Reduced"; }
+    else if (u.includes("NORMAL") || u.includes("OPEN")) { factor = 1; label = "Normal"; }
+    else if (m) { factor = pct; label = "Custom"; }
+    else return null;
+    if (m) factor = pct;
+    if (m || label === "Custom") label = `${label} (${Math.round(factor * 100)}%)`;
+    return { factor, label };
+  }
+
+  function newScenario(name) {
+    const sc = { name, nodes: [], index: new Map(), isShelter: [], capacity: [], closed: [], population: [],
+      occupancy: 2.5, idealTimeMin: -1, declaredTotal: -1, roads: [], events: [], warnings: [] };
+    sc.nodeId = (n, create) => {
+      if (sc.index.has(n)) return sc.index.get(n);
+      if (!create) return -1;
+      const id = sc.nodes.length;
+      sc.nodes.push(n); sc.index.set(n, id);
+      sc.isShelter.push(false); sc.capacity.push(0); sc.closed.push(false); sc.population.push(0);
+      return id;
+    };
+    sc.roadIndex = (id) => {
+      for (let i = 0; i < sc.roads.length; i++) {
+        const r = sc.roads[i];
+        if (r.id === id || `${sc.nodes[r.b]}-${sc.nodes[r.a]}` === id) return i;
+      }
+      return -1;
+    };
+    return sc;
+  }
+
+  function resolveRoadEnds(sc, id) {
+    for (let pos = id.indexOf("-"); pos >= 0; pos = id.indexOf("-", pos + 1)) {
+      const x = sc.nodeId(id.slice(0, pos).trim(), false), y = sc.nodeId(id.slice(pos + 1).trim(), false);
+      if (x >= 0 && y >= 0) return [x, y];
+    }
+    const pos = id.indexOf("-");
+    if (pos < 0) return null;
+    const left = id.slice(0, pos).trim(), right = id.slice(pos + 1).trim();
+    if (!left || !right) return null;
+    for (const n of [left, right])
+      if (sc.nodeId(n, false) < 0) sc.warnings.push(`Road ${id} references unlisted location ${n}; added it.`);
+    return [sc.nodeId(left, true), sc.nodeId(right, true)];
+  }
+
+  function parsePairs(sc, key, value) {
+    const out = [];
+    for (const item of splitList(value)) {
+      const c = item.indexOf(":");
+      const num = c < 0 ? null : toNum(item.slice(c + 1));
+      if (num === null) { sc.warnings.push(`Could not read '${item}' in ${key}; ignored.`); continue; }
+      out.push([cleanZoneName(item.slice(0, c)), num]);
+    }
+    return out;
+  }
+
+  function parseEventText(text, time) {
+    const u = text.toUpperCase();
+    let m = u.match(/ROAD\s+([A-Z0-9_]+\s*-\s*[A-Z0-9_]+)/);
+    if (m) {
+      const start = m.index + m[0].lastIndexOf(m[1]);
+      const id = text.substr(start, m[1].length).replace(/ /g, "");
+      const to = u.lastIndexOf(" TO ");
+      const cond = parseCondition(to >= 0 ? text.slice(to + 4) : text);
+      if (!cond) return null;
+      return { time, type: "road", target: id, value: cond.factor, label: cond.label };
+    }
+    m = u.match(/SHELTER\s+([A-Z0-9_]+)/);
+    if (m && (u.includes("CLOS") || u.includes("UNAVAILABLE"))) {
+      const start = m.index + m[0].lastIndexOf(m[1]);
+      return { time, type: "shelter", target: text.substr(start, m[1].length), value: 0, label: "Closed" };
+    }
+    m = u.match(/(?:ZONE|NODE|LOCATION|AT)\s+([A-Z0-9_]+)\D*?(\d+)/);
+    if ((u.includes("POPULATION") || u.includes("RESIDENT") || u.includes("ADD")) && m) {
+      const start = m.index + m[0].indexOf(m[1]);
+      return { time, type: "population", target: cleanZoneName(text.substr(start, m[1].length)),
+        value: parseFloat(m[2]), label: `+${m[2]} people` };
+    }
+    return null;
+  }
+
+  function parseScenario(text, name = "scenario.txt") {
+    const sc = newScenario(name);
+    const lines = text.split(/\r?\n/).map((l) => l.trim());
+    let section = "none", commentEventTime = -1, declaredNodes = -1;
+    let pendingPops = [], pendingCaps = [], pendingClosed = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line || /^[=-]+$/.test(line)) continue;
+
+      if (line[0] === "#") {
+        const body = line.slice(1).trim(), u = body.toUpperCase();
+        const tm = u.match(/T\s*=\s*(\d+)/);
+        if (u.includes("EVENT") && tm) commentEventTime = parseInt(tm[1], 10);
+        else if (body[0] === "-" && commentEventTime >= 0) {
+          const ev = parseEventText(body.slice(1).trim(), tm ? parseInt(tm[1], 10) : commentEventTime);
+          if (ev) sc.events.push(ev);
+          else sc.warnings.push(`Could not interpret event comment: '${body}'`);
+        }
+        continue;
+      }
+
+      const kv = keyValue(line);
+      if (kv) {
+        let { key, value } = kv;
+        while (value.endsWith(",") && i + 1 < lines.length && lines[i + 1] && lines[i + 1][0] !== "#") {
+          const k2 = keyValue(lines[i + 1]);
+          if (k2 && KNOWN_KEYS.has(k2.key)) break;
+          value += " " + lines[++i];
+        }
+        section = "none";
+        if (key === "NODES") { const n = toNum(value); if (n !== null) declaredNodes = Math.trunc(n); }
+        else if (key === "LOCATIONS") splitList(value).forEach((n) => sc.nodeId(n, true));
+        else if (key === "SHELTERS") splitList(value).forEach((n) => { sc.isShelter[sc.nodeId(n, true)] = true; });
+        else if (key === "SHELTER_CAPACITIES") pendingCaps = parsePairs(sc, key, value);
+        else if (key === "POPULATIONS" || key === "POPULATION") pendingPops.push(...parsePairs(sc, key, value));
+        else if (key === "VEHICLE_OCCUPANCY") {
+          const o = toNum(value);
+          if (o !== null && o > 0) sc.occupancy = o;
+          else sc.warnings.push(`Invalid VEHICLE_OCCUPANCY '${value}'; using 2.5.`);
+        } else if (key === "IDEAL_EVACUATION_TIME" || key === "IDEAL_TIME") {
+          const t = toNum(value); if (t !== null) sc.idealTimeMin = Math.round(t);
+        } else if (key === "EVACUATION_POPULATION" || key === "TOTAL_POPULATION") {
+          const t = toNum(value); if (t !== null) sc.declaredTotal = Math.round(t);
+        } else if (key === "CLOSED_SHELTERS") {
+          splitList(value).forEach((n) => { if (n.toUpperCase() !== "NONE") pendingClosed.push(n); });
+        } else if (key === "ROADS") section = "roads";
+        else if (key === "EVENTS" || key === "DYNAMIC_EVENTS") section = "events";
+        else sc.warnings.push(`Unknown key '${key}' ignored.`);
+        continue;
+      }
+
+      if (section === "roads") {
+        const f = splitList(line);
+        const ends = f.length >= 4 ? resolveRoadEnds(sc, f[0]) : null;
+        const dist = toNum(f[1] ?? ""), cap = toNum(f[2] ?? ""), tt = toNum(f[3] ?? "");
+        if (f.length < 4 || dist === null || cap === null || tt === null || !ends) {
+          sc.warnings.push(`Could not read road line '${line}'; ignored.`);
+          continue;
+        }
+        const r = { id: f[0], a: ends[0], b: ends[1], distanceKm: dist, capacityVehHr: cap,
+          travelMin: Math.round(tt), initialFactor: 1, initialCondition: "Normal" };
+        if (f.length >= 5) {
+          const condText = f.slice(4).join(",");
+          const c = parseCondition(condText);
+          if (c) { r.initialFactor = c.factor; r.initialCondition = c.label; }
+          else sc.warnings.push(`Unknown condition '${condText}' on road ${r.id}; assumed Normal.`);
+        }
+        sc.roads.push(r);
+      } else if (section === "events") {
+        const comma = line.indexOf(",");
+        const t = comma >= 0 ? toNum(line.slice(0, comma)) : null;
+        const ev = t !== null ? parseEventText(line.slice(comma + 1).trim(), Math.trunc(t)) : null;
+        if (ev) sc.events.push(ev);
+        else sc.warnings.push(`Could not read event line '${line}'; ignored.`);
+      } else {
+        sc.warnings.push(`Unrecognized line '${line}' ignored.`);
+      }
+    }
+
+    for (const [n, cap] of pendingCaps) { const id = sc.nodeId(n, true); sc.isShelter[id] = true; sc.capacity[id] = Math.round(cap); }
+    for (const [n, pop] of pendingPops) {
+      if (sc.nodeId(n, false) < 0) sc.warnings.push(`Population zone ${n} is not in LOCATIONS; added it as a new node.`);
+      sc.population[sc.nodeId(n, true)] += Math.round(pop);
+    }
+    for (const n of pendingClosed) {
+      const id = sc.nodeId(n, false);
+      if (id >= 0) sc.closed[id] = true; else sc.warnings.push(`Closed shelter ${n} is unknown; ignored.`);
+    }
+    for (const ev of sc.events) {
+      if (ev.type === "population" && sc.nodeId(ev.target, false) < 0) {
+        sc.warnings.push(`Event adds people at unknown node ${ev.target}; added it.`);
+        sc.nodeId(ev.target, true);
+      }
+    }
+    if (!sc.roads.length) throw new Error("No roads found in the scenario");
+    if (declaredNodes >= 0 && declaredNodes !== sc.nodes.length)
+      sc.warnings.push(`NODES says ${declaredNodes} but ${sc.nodes.length} locations were found.`);
+    sc.nodes.forEach((n, i) => {
+      if (sc.isShelter[i] && sc.capacity[i] <= 0) sc.warnings.push(`Shelter ${n} has no capacity listed; treated as 0.`);
+    });
+    if (sc.declaredTotal >= 0) {
+      const sum = sc.population.reduce((a, b) => a + b, 0);
+      if (sum !== sc.declaredTotal)
+        sc.warnings.push(`EVACUATION_POPULATION (${sc.declaredTotal}) differs from the sum of POPULATIONS (${sum}).`);
+    }
+    sc.events.sort((x, y) => x.time - y.time);
+    for (const ev of sc.events) {
+      if (ev.type !== "road" || ev.time <= 0) continue;
+      const r = sc.roadIndex(ev.target);
+      if (r < 0) { sc.warnings.push(`Event targets unknown road ${ev.target}.`); continue; }
+      const road = sc.roads[r];
+      if (Math.abs(road.initialFactor - ev.value) < 1e-9 && road.initialFactor < 1) {
+        sc.warnings.push(`Road ${road.id} is listed as ${road.initialCondition} and an event sets it to ${ev.label} at T=${ev.time}; assumed it was Normal before the event.`);
+        road.initialFactor = 1; road.initialCondition = "Normal";
+      }
+    }
+    return sc;
+  }
+
+  // ---------- planner.cpp ----------
+  class MinHeap { // pops the smallest [time, node] pair, like std::priority_queue<pair, ..., greater>
+    constructor() { this.a = []; }
+    get size() { return this.a.length; }
+    less(x, y) { return x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]); }
+    push(v) {
+      const a = this.a; a.push(v);
+      for (let i = a.length - 1; i > 0;) { const p = (i - 1) >> 1; if (!this.less(a[i], a[p])) break; [a[i], a[p]] = [a[p], a[i]]; i = p; }
+    }
+    pop() {
+      const a = this.a, top = a[0], last = a.pop();
+      if (a.length) {
+        a[0] = last;
+        for (let i = 0; ;) {
+          const l = 2 * i + 1, r = l + 1; let m = i;
+          if (l < a.length && this.less(a[l], a[m])) m = l;
+          if (r < a.length && this.less(a[r], a[m])) m = r;
+          if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m;
+        }
+      }
+      return top;
+    }
+  }
+
+  class Planner {
+    constructor(sc, opt) {
+      this.sc = sc;
+      this.opt = Object.assign({ foresight: false, bpr: false, sharedCapacity: false, horizonMin: 7 * 24 * 60,
+        bprAlpha: 0.15, bprBeta: 4 }, opt);
+      const n = sc.nodes.length, m = sc.roads.length;
+      this.adj = Array.from({ length: n }, () => []);
+      this.sched = sc.roads.map((r) => [[0, r.initialFactor]]);
+      sc.roads.forEach((r, i) => { this.adj[r.a].push(i); this.adj[r.b].push(i); });
+      this.closedFrom = sc.closed.map((c) => (c ? 0 : INF));
+      this.usage = Array.from({ length: this.opt.sharedCapacity ? m : 2 * m }, () => []);
+      this.shelterUsed = new Array(n).fill(0);
+      this.pending = []; this.committed = []; this.trace = [];
+    }
+    channelOf(road, from) { return this.opt.sharedCapacity ? road : 2 * road + (from === this.sc.roads[road].a ? 0 : 1); }
+    roadOfChannel(ch) { return this.opt.sharedCapacity ? ch : ch >> 1; }
+    factorAt(road, t) {
+      const s = this.sched[road];
+      for (let k = s.length - 1; k >= 0; k--) if (s[k][0] <= t) return s[k][1];
+      return s[0][1];
+    }
+    slotCapacity(road, t) {
+      const rate = this.sc.roads[road].capacityVehHr * this.factorAt(road, t);
+      return Math.floor(rate * (t + 1) / 60 + 1e-9) - Math.floor(rate * t / 60 + 1e-9);
+    }
+    used(ch, t) { const u = this.usage[ch]; return t >= 0 && t < u.length ? u[t] : 0; }
+    shelterOpenAt(node, t) { return t < this.closedFrom[node]; }
+    earliestEntry(road, from, t) {
+      const ch = this.channelOf(road, from), last = this.sched[road][this.sched[road].length - 1][0];
+      for (let k = t; k < this.opt.horizonMin; k++) {
+        if (k >= last && this.factorAt(road, k) <= 0) return INF;
+        if (this.slotCapacity(road, k) - this.used(ch, k) > 0) return k;
+      }
+      return INF;
+    }
+    travelTime(road, ch, t) {
+      const t0 = this.sc.roads[road].travelMin;
+      if (!this.opt.bpr) return t0;
+      let vol = 0, cap = 0;
+      for (let k = Math.max(0, t - 59); k <= t; k++) { vol += this.used(ch, k); cap += this.slotCapacity(road, k); }
+      const ratio = cap > 0 ? vol / cap : 0;
+      return Math.round(t0 * (1 + this.opt.bprAlpha * Math.pow(ratio, this.opt.bprBeta)));
+    }
+    static peopleFor(c, v) { return v >= c.vehicles ? c.people : llround(v * c.people / c.vehicles); }
+    vehiclesShelterAccepts(s, c) {
+      const room = this.sc.capacity[s] - this.shelterUsed[s];
+      if (room <= 0) return 0;
+      if (c.people <= room) return c.vehicles;
+      let v = Math.floor(room * c.vehicles / c.people);
+      while (v > 0 && Planner.peopleFor(c, v) > room) v--;
+      return v;
+    }
+    findPath(c) {
+      const n = this.sc.nodes.length, dist = new Array(n).fill(INF), pred = new Array(n);
+      const pq = new MinHeap();
+      dist[c.node] = c.ready; pq.push([c.ready, c.node]);
+      while (pq.size) {
+        const [t, u] = pq.pop();
+        if (t > dist[u]) continue;
+        if (this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0) {
+          const legs = [];
+          for (let v = u; v !== c.node; v = pred[v].from) legs.push(pred[v]);
+          legs.reverse();
+          return { arrival: t, shelter: u, legs };
+        }
+        for (const r of this.adj[u]) {
+          const road = this.sc.roads[r], v = road.a === u ? road.b : road.a;
+          const enter = this.earliestEntry(r, u, t);
+          if (enter >= INF) continue;
+          const arrive = enter + this.travelTime(r, this.channelOf(r, u), enter);
+          if (arrive < dist[v] && arrive < this.opt.horizonMin) {
+            dist[v] = arrive; pred[v] = { road: r, from: u, to: v, enter, exit: arrive }; pq.push([arrive, v]);
+          }
+        }
+      }
+      return null;
+    }
+    commit(idx, p, candidates) {
+      const c = this.pending[idx];
+      const sc = this.sc;
+      let flow = c.vehicles, limit = `the whole group (${c.vehicles} vehicles)`;
+      const accept = this.vehiclesShelterAccepts(p.shelter, c);
+      if (accept < flow) { flow = accept; limit = `room left in Shelter ${sc.nodes[p.shelter]}`; }
+      for (const leg of p.legs) {
+        const free = this.slotCapacity(leg.road, leg.enter) - this.used(this.channelOf(leg.road, leg.from), leg.enter);
+        if (free < flow) { flow = free; limit = `road ${sc.nodes[leg.from]}→${sc.nodes[leg.to]} in minute ${leg.enter} (${free} free slot${free === 1 ? "" : "s"})`; }
+      }
+      if (flow <= 0) return;
+      const part = { ...c, vehicles: flow, people: Planner.peopleFor(c, flow), legs: c.legs.concat(p.legs.map((l) => ({ ...l }))),
+        shelter: p.shelter, arrival: p.arrival };
+      for (const leg of p.legs) {
+        const u = this.usage[this.channelOf(leg.road, leg.from)];
+        while (u.length <= leg.enter) u.push(0);
+        u[leg.enter] += flow;
+      }
+      this.shelterUsed[p.shelter] += part.people;
+      this.committed.push(part);
+      this.trace.push({ kind: "step", origin: c.origin, node: c.node, ready: c.ready, shelter: p.shelter, arrival: p.arrival,
+        legs: p.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]), vehicles: flow, people: part.people, limit,
+        candidates, waitingGroups: this.pending.length });
+      c.vehicles -= flow; c.people -= part.people;
+      if (c.vehicles <= 0 || c.people <= 0) this.pending.splice(idx, 1);
+    }
+    planPending() {
+      while (this.pending.length) {
+        let bestIdx = -1, best = null;
+        const candidates = [];
+        for (let i = 0; i < this.pending.length; i++) {
+          const p = this.findPath(this.pending[i]);
+          if (p) candidates.push(p.arrival);
+          if (p && (bestIdx < 0 || p.arrival < best.arrival)) { best = p; bestIdx = i; }
+        }
+        if (bestIdx < 0) break;
+        this.commit(bestIdx, best, candidates.length);
+      }
+    }
+    applyEvent(ev, t, notes) {
+      const sc = this.sc;
+      if (ev.type === "road") {
+        const r = sc.roadIndex(ev.target);
+        if (r < 0) { notes.push(`Road ${ev.target} not found; event ignored`); return; }
+        const s = this.sched[r];
+        while (s.length > 1 && s[s.length - 1][0] >= t) s.pop();
+        if (s[s.length - 1][0] === t) s[s.length - 1][1] = ev.value; else s.push([t, ev.value]);
+        notes.push(`Road ${sc.roads[r].id} -> ${ev.label}`);
+      } else if (ev.type === "shelter") {
+        const id = sc.nodeId(ev.target, false);
+        if (id < 0 || !sc.isShelter[id]) { notes.push(`Shelter ${ev.target} not found; event ignored`); return; }
+        this.closedFrom[id] = Math.min(this.closedFrom[id], t);
+        notes.push(`Shelter ${ev.target} closed to new arrivals`);
+      } else {
+        const id = sc.nodeId(ev.target, false), people = Math.round(ev.value);
+        if (id < 0 || people <= 0) return;
+        this.pending.push({ origin: id, node: id, start: t, ready: t, people,
+          vehicles: Math.ceil(people / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+        notes.push(`${people} additional people must leave ${ev.target}`);
+      }
+    }
+    releaseFrom(t) {
+      let released = 0;
+      const keep = [];
+      for (const c of this.committed) {
+        let j = 0;
+        while (j < c.legs.length && c.legs[j].enter < t) j++;
+        const shelterLost = c.legs.length === j && c.legs.length === 0 && c.arrival >= t && !this.shelterOpenAt(c.shelter, c.arrival);
+        if (j === c.legs.length && !shelterLost) { keep.push(c); continue; }
+        for (let k = j; k < c.legs.length; k++)
+          this.usage[this.channelOf(c.legs[k].road, c.legs[k].from)][c.legs[k].enter] -= c.vehicles;
+        const arrivedAt = j > 0 ? c.legs[j - 1].exit : c.start;
+        c.node = j < c.legs.length ? c.legs[j].from : c.shelter;
+        c.ready = Math.max(arrivedAt, t);
+        c.legs.length = j;
+        this.shelterUsed[c.shelter] -= c.people;
+        c.shelter = c.arrival = -1;
+        released += c.vehicles;
+        this.pending.push(c);
+      }
+      this.committed = keep;
+      for (const c of this.pending) c.ready = Math.max(c.ready, t);
+      return released;
+    }
+    run() {
+      const sc = this.sc;
+      sc.population.forEach((p, i) => {
+        if (p > 0) this.pending.push({ origin: i, node: i, start: 0, ready: 0, people: p,
+          vehicles: Math.ceil(p / sc.occupancy - 1e-9), legs: [], shelter: -1, arrival: -1 });
+      });
+      const logs = [], evs = sc.events;
+      let e = 0;
+      while (e < evs.length && (this.opt.foresight || evs[e].time <= 0)) {
+        const notes = [];
+        this.applyEvent(evs[e], Math.max(0, evs[e].time), notes);
+        for (const n of notes) {
+          const text = n + (this.opt.foresight ? " (anticipated in plan)" : "");
+          logs.push({ time: evs[e].time, text, vehiclesReplanned: 0 });
+          this.trace.push({ kind: "event", time: evs[e].time, text, released: 0 });
+        }
+        e++;
+      }
+      this.planPending();
+      while (e < evs.length) {
+        const t = evs[e].time, notes = [];
+        while (e < evs.length && evs[e].time === t) this.applyEvent(evs[e++], t, notes);
+        const released = this.releaseFrom(t);
+        const text = notes.join("; ");
+        this.trace.push({ kind: "event", time: t, text, released });
+        this.planPending();
+        logs.push({ time: t, text, vehiclesReplanned: released });
+      }
+      let completion = 0;
+      for (const c of this.committed) completion = Math.max(completion, c.arrival);
+      return { committed: this.committed, stranded: this.pending, shelterUsed: this.shelterUsed, events: logs, completionMin: completion };
+    }
+  }
+
+  // ---------- maxflow.cpp ----------
+  function analyzeNetwork(sc, roadFactor, shelterOpen) {
+    const n = sc.nodes.length, S = n, T = n + 1, BIG = 1e12;
+    const fa = { maxFlowVehHr: 0, cutRoads: [], vehicles: 0, flowBoundMin: 0, travelBoundMin: 0, lowerBoundMin: 0, unreachable: [] };
+    const mustTravel = sc.population.map((p, i) => Math.max(0, p - (sc.isShelter[i] && shelterOpen[i] ? sc.capacity[i] : 0)));
+    const arcs = [], g = Array.from({ length: n + 2 }, () => []);
+    const addArc = (u, v, cap, road) => { g[u].push(arcs.length); arcs.push({ to: v, cap, road }); g[v].push(arcs.length); arcs.push({ to: u, cap: 0, road }); };
+    sc.roads.forEach((r, i) => {
+      const cap = r.capacityVehHr * roadFactor[i];
+      if (cap <= 0) return;
+      addArc(r.a, r.b, cap, i); addArc(r.b, r.a, cap, i);
+    });
+    for (let i = 0; i < n; i++) {
+      if (mustTravel[i] > 0) addArc(S, i, BIG, -1);
+      if (sc.isShelter[i] && shelterOpen[i] && sc.capacity[i] > 0) addArc(i, T, BIG, -1);
+    }
+    const level = new Array(n + 2), it = new Array(n + 2);
+    const bfs = () => {
+      level.fill(-1); level[S] = 0; const q = [S];
+      for (let h = 0; h < q.length; h++) for (const id of g[q[h]])
+        if (arcs[id].cap > 1e-9 && level[arcs[id].to] < 0) { level[arcs[id].to] = level[q[h]] + 1; q.push(arcs[id].to); }
+      return level[T] >= 0;
+    };
+    const dfs = (u, f) => {
+      if (u === T) return f;
+      for (; it[u] < g[u].length; it[u]++) {
+        const id = g[u][it[u]], a = arcs[id];
+        if (a.cap > 1e-9 && level[a.to] === level[u] + 1) {
+          const d = dfs(a.to, Math.min(f, a.cap));
+          if (d > 1e-9) { a.cap -= d; arcs[id ^ 1].cap += d; return d; }
+        }
+      }
+      return 0;
+    };
+    while (bfs()) { it.fill(0); let f; while ((f = dfs(S, 1e18))) fa.maxFlowVehHr += f; }
+    const seen = new Array(n + 2).fill(false); seen[S] = true;
+    const q = [S];
+    for (let h = 0; h < q.length; h++) for (const id of g[q[h]])
+      if (arcs[id].cap > 1e-9 && !seen[arcs[id].to]) { seen[arcs[id].to] = true; q.push(arcs[id].to); }
+    for (let u = 0; u < n; u++) {
+      if (!seen[u]) continue;
+      for (const id of g[u]) {
+        const a = arcs[id];
+        if (id % 2 === 0 && a.road >= 0 && a.to < n && !seen[a.to] && !fa.cutRoads.includes(a.road)) fa.cutRoads.push(a.road);
+      }
+    }
+    for (let src = 0; src < n; src++) {
+      if (mustTravel[src] <= 0) continue;
+      const dist = new Array(n).fill(Infinity), pq = new MinHeap();
+      dist[src] = 0; pq.push([0, src]);
+      let best = Infinity;
+      while (pq.size) {
+        const [t, u] = pq.pop();
+        if (t > dist[u]) continue;
+        if (u !== src && sc.isShelter[u] && shelterOpen[u] && sc.capacity[u] > 0) { best = t; break; }
+        sc.roads.forEach((road, r) => {
+          if (roadFactor[r] <= 0 || (road.a !== u && road.b !== u)) return;
+          const v = road.a === u ? road.b : road.a;
+          if (t + road.travelMin < dist[v]) { dist[v] = t + road.travelMin; pq.push([dist[v], v]); }
+        });
+      }
+      if (best === Infinity) fa.unreachable.push(src);
+      else { fa.travelBoundMin = Math.max(fa.travelBoundMin, best); fa.vehicles += Math.ceil(mustTravel[src] / sc.occupancy - 1e-9); }
+    }
+    fa.flowBoundMin = fa.maxFlowVehHr > 0 ? 60 * fa.vehicles / fa.maxFlowVehHr : 0;
+    fa.lowerBoundMin = Math.max(fa.flowBoundMin, fa.travelBoundMin);
+    return fa;
+  }
+
+  // ---------- main.cpp + report.cpp ----------
+  // Runs the whole pipeline and returns the plan in the `evac --json` shape.
+  function solve(text, name, options) {
+    const sc = parseScenario(text, name);
+    const planner = new Planner(sc, options);
+    const res = planner.run();
+    const big = Math.floor(INF / 2); // "after every event", as INT_MAX / 8 in main.cpp
+    const before = analyzeNetwork(sc, sc.roads.map((r) => r.initialFactor), sc.closed.map((c) => !c));
+    const after = analyzeNetwork(sc, sc.roads.map((_, i) => planner.factorAt(i, big)), sc.nodes.map((_, i) => planner.shelterOpenAt(i, big)));
+    const plan = {
+      source: "browser", scenario: sc.name, occupancy: sc.occupancy, options: { ...planner.opt },
+      nodes: sc.nodes.map((nm, i) => ({ name: nm, shelter: sc.isShelter[i], capacity: sc.capacity[i], population: sc.population[i],
+        closedFrom: planner.closedFrom[i] >= INF ? -1 : planner.closedFrom[i] })),
+      roads: sc.roads.map((r, i) => ({ id: r.id, a: r.a, b: r.b, capacityVehHr: r.capacityVehHr, travelMin: r.travelMin,
+        schedule: planner.sched[i].map((s) => [...s]) })),
+      events: res.events,
+      convoys: res.committed.map((c) => ({ origin: c.origin, start: c.start, shelter: c.shelter, vehicles: c.vehicles,
+        people: c.people, arrival: c.arrival, legs: c.legs.map((l) => [l.road, l.from, l.to, l.enter, l.exit]) })),
+      stranded: res.stranded.map((c) => ({ node: c.node, origin: c.origin, people: c.people })),
+      shelterUsed: res.shelterUsed, completionMin: res.completionMin,
+      lowerBoundMin: before.lowerBoundMin, maxFlowVehHr: before.maxFlowVehHr, cutRoads: before.cutRoads,
+      idealTimeMin: sc.idealTimeMin, warnings: sc.warnings, trace: planner.trace,
+    };
+    plan.reportText = report(sc, planner, res, before, after);
+    return plan;
+  }
+
+  function report(sc, planner, plan, before, after) {
+    const n = sc.nodes.length, opt = planner.opt, RULE = "=".repeat(50);
+    // One decimal with round-half-to-even, matching C++ iostream formatting.
+    const pct = (x) => {
+      const s = 1000 * x, f = Math.floor(s);
+      const r = s - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(s);
+      return (r / 10).toFixed(1) + "%";
+    };
+    const range = (a, b) => (a === b ? `${a}` : `${a}-${b}`);
+    let evacuated = 0, remaining = 0;
+    const zoneTotal = new Array(n).fill(0);
+    plan.committed.forEach((c) => { evacuated += c.people; zoneTotal[c.origin] += c.people; });
+    plan.stranded.forEach((c) => { remaining += c.people; zoneTotal[c.origin] += c.people; });
+
+    // channel stats
+    const stats = [];
+    for (let ch = 0; ch < planner.usage.length; ch++) {
+      const r = planner.roadOfChannel(ch), road = sc.roads[r];
+      const cs = { name: opt.sharedCapacity ? road.id : ch % 2 === 0 ? `${sc.nodes[road.a]}->${sc.nodes[road.b]}` : `${sc.nodes[road.b]}->${sc.nodes[road.a]}`,
+        vehicles: 0, peak: 0, peakStart: 0, over: 0 };
+      const len = planner.usage[ch].length;
+      if (len) {
+        const span = len + 60, us = [0], cp = [0];
+        for (let t = 0; t < span; t++) {
+          const u = planner.used(ch, t), c = planner.slotCapacity(r, t);
+          us.push(us[t] + u); cp.push(cp[t] + c); cs.vehicles += u; if (u > c) cs.over++;
+        }
+        for (let k = 0; k + 60 <= span; k++) {
+          const u = us[k + 60] - us[k], c = cp[k + 60] - cp[k];
+          if (!u) continue;
+          const ratio = c > 0 ? u / c : 99;
+          if (ratio > cs.peak) { cs.peak = ratio; cs.peakStart = k; }
+        }
+      }
+      stats.push(cs);
+    }
+    const overloaded = stats.filter((s) => s.over > 0).length;
+    let closedViol = 0;
+    plan.committed.forEach((c) => c.legs.forEach((l) => { if (planner.factorAt(l.road, l.enter) <= 0) closedViol++; }));
+    const shelterOver = plan.shelterUsed.some((u, i) => u > sc.capacity[i]);
+
+    const L = [];
+    L.push(RULE, "DEC 2026 EVACUATION ROUTING REPORT", RULE, `SCENARIO: ${sc.name}`);
+    L.push(`PLANNING MODE: ${opt.foresight ? "Foresight (all events known in advance)" : "Reactive (events handled when they occur, unstarted trips re-planned)"}`);
+    L.push(`VEHICLE OCCUPANCY: ${sc.occupancy} people/vehicle`);
+    L.push(`STATUS: ${remaining === 0 ? "Completed Successful" : `Partial - ${remaining} people could not be evacuated`}`);
+    L.push(`ESTIMATED COMPLETION TIME: ${plan.completionMin} minutes (last vehicle arrives at a shelter)`);
+    if (sc.idealTimeMin >= 0)
+      L.push(`IDEAL EVACUATION TIME: ${sc.idealTimeMin} minutes (${plan.completionMin <= sc.idealTimeMin ? "met" : `exceeded by ${plan.completionMin - sc.idealTimeMin} minutes`})`);
+    L.push(`THEORETICAL LOWER BOUND (t=0 network): ${before.lowerBoundMin.toFixed(1)} minutes`);
+    L.push(`PEOPLE EVACUATED: ${evacuated} / ${evacuated + remaining}`, "");
+
+    L.push("EVACUATION ASSIGNMENTS:");
+    const groups = new Map();
+    for (const c of plan.committed) {
+      const route = [sc.nodes[c.origin], ...c.legs.map((l) => sc.nodes[l.to])].join("-");
+      const key = `${String(c.origin).padStart(6, "0")}|${String(c.shelter).padStart(6, "0")}|${route}`;
+      if (!groups.has(key)) groups.set(key, { origin: c.origin, shelter: c.shelter, route, vehicles: 0, people: 0, d0: 1e9, d1: -1, a0: 1e9, a1: -1, inPlace: false });
+      const g = groups.get(key);
+      g.vehicles += c.vehicles; g.people += c.people; g.inPlace = c.legs.length === 0;
+      const dep = c.legs.length ? c.legs[0].enter : c.arrival;
+      g.d0 = Math.min(g.d0, dep); g.d1 = Math.max(g.d1, dep); g.a0 = Math.min(g.a0, c.arrival); g.a1 = Math.max(g.a1, c.arrival);
+    }
+    const keys = [...groups.keys()].sort();
+    for (const k of keys) {
+      const g = groups.get(k);
+      const head = `- Node ${sc.nodes[g.origin]} (${zoneTotal[g.origin]} pop) -> Shelter ${sc.nodes[g.shelter]}`;
+      L.push(g.inPlace ? `${head} (already at shelter: ${g.people} people shelter in place)`
+        : `${head} via Route ${g.route} (${g.vehicles} vehicles, ${g.people} people, depart min ${range(g.d0, g.d1)}, arrive min ${range(g.a0, g.a1)})`);
+    }
+    if (!keys.length) L.push("- None");
+    L.push("");
+    if (sc.events.length) {
+      L.push("EVENTS AND RE-PLANNING:");
+      for (const e of plan.events) L.push(`- T=${e.time} min: ${e.text}${opt.foresight ? "" : ` (re-planned unstarted trips of ${e.vehiclesReplanned} vehicles)`}`);
+      L.push("");
+    }
+    L.push("CAPACITY ANALYSIS:");
+    let peak = null;
+    for (const s of stats) if (s.vehicles > 0 && (!peak || s.peak > peak.peak)) peak = s;
+    L.push(overloaded === 0 ? `- All road capacities respected${peak ? ` (Peak utilization: Road ${peak.name} at ${pct(peak.peak)})` : ""}`
+      : `- WARNING: ${overloaded} road direction(s) exceeded capacity`);
+    L.push(`- Closed roads used: ${closedViol === 0 ? "None" : `${closedViol} leg(s)`}`);
+    L.push("- Road usage (vehicles, peak 60-minute utilization):");
+    for (const s of stats) if (s.vehicles)
+      L.push(`    ${s.name.padEnd(8)}${String(s.vehicles).padStart(6)} veh   peak ${pct(s.peak).padStart(6)} (min ${s.peakStart}-${s.peakStart + 59})`);
+    for (let i = 0; i < n; i++) {
+      if (!sc.isShelter[i]) continue;
+      L.push(`- Shelter ${sc.nodes[i]} Utilization: ${plan.shelterUsed[i]} / ${sc.capacity[i]}${sc.capacity[i] > 0 ? ` (${pct(plan.shelterUsed[i] / sc.capacity[i])})` : ""}${sc.closed[i] ? " [closed]" : ""}`);
+    }
+    L.push(`- Shelter capacities respected: ${shelterOver ? "NO" : "Yes"}`, "");
+    L.push("CRITICAL / OVERLOADED ROADS:");
+    let any = false;
+    for (const s of stats) {
+      if (s.over > 0) { L.push(`- OVERLOADED: Road ${s.name} (${s.over} minutes over capacity)`); any = true; }
+      else if (s.peak >= 0.9) { L.push(`- Critical: Road ${s.name} at ${pct(s.peak)} of capacity`); any = true; }
+    }
+    if (!any) L.push("- None");
+    const cut = (fa) => fa.cutRoads.map((r) => sc.roads[r].id).join(", ") || "none (no flow possible)";
+    L.push(`- Network bottleneck at t=0 (min cut): ${cut(before)} -> max ${Math.round(before.maxFlowVehHr)} veh/hr into shelters`);
+    if (sc.events.length) L.push(`- Network bottleneck after all events: ${cut(after)} -> max ${Math.round(after.maxFlowVehHr)} veh/hr into shelters`);
+    L.push("", `REMAINING UNEVACUATED: ${remaining} people`);
+    let room = 0;
+    for (let i = 0; i < n; i++) if (sc.isShelter[i] && planner.shelterOpenAt(i, plan.completionMin)) room += Math.max(0, sc.capacity[i] - plan.shelterUsed[i]);
+    const left = new Map();
+    plan.stranded.forEach((c) => left.set(c.node, (left.get(c.node) || 0) + c.people));
+    for (const [node, people] of [...left.entries()].sort((a, b) => a[0] - b[0])) {
+      const unreachable = after.unreachable.includes(node);
+      L.push(`- ${people} people at ${sc.nodes[node]}: ${room === 0 ? "no shelter space remains" : unreachable ? "no open road connects this node to an open shelter" : "no shelter with space is reachable in time"}`);
+    }
+    L.push("", "MODEL ASSUMPTIONS:");
+    L.push(`- People are converted to vehicles at ${sc.occupancy} people/vehicle (rounded up per zone).`);
+    L.push(`- Roads are two-way; ${opt.sharedCapacity ? "both directions share one capacity." : "each direction has the full listed capacity."}`);
+    L.push("- Capacity (veh/hr x condition factor) is spread evenly over each hour in 1-minute slots.");
+    L.push(`- Travel time is the listed free-flow time${opt.bpr ? ", increased by the BPR curve t0*(1+0.15(v/c)^4) using the previous hour's load." : "; capacity limits are enforced by holding vehicles until road space is free."}`);
+    L.push("- Residents already at an open shelter node shelter in place, up to its capacity.");
+    L.push("- Shelters can be filled to 100% of their listed capacity.");
+    L.push("- Vehicles already on a road when it closes may finish that road.");
+    L.push("- A closing shelter keeps the people already inside and those on their final road.", "");
+    if (sc.warnings.length) { L.push("INPUT NOTES:"); sc.warnings.forEach((w) => L.push(`- ${w}`)); L.push(""); }
+    L.push(RULE);
+    return L.join("\n");
+  }
+
+  return { parseScenario, parseCondition, Planner, analyzeNetwork, solve };
+})();
+/*ENGINE-END*/
+
+</script>
+<script>
+// ===========================================================================
+// Viewer
+// ===========================================================================
+const PRESETS = {
+  "Initial scenario (Appendix A.1)": `# DEC 2026 Programming Case - Initial Scenario Input File
+================================================
+NODES: 6
+LOCATIONS: A, B, C, D, E, F
+SHELTERS: A, B
+SHELTER_CAPACITIES: A:1200, B:1500
+POPULATIONS: B:600, D:400, E:800, F:500
+VEHICLE_OCCUPANCY: 2.5
+
+# ROAD_ID, DISTANCE_KM, CAPACITY_VEH_HR, TRAVEL_TIME_MIN, CONDITION
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 4, Normal
+C-D, 5, 600, 7, Normal
+B-E, 4, 300, 6, Normal
+D-F, 4, 350, 6, Normal
+E-F, 3, 500, 5, Normal`,
+  "Dynamic scenario (Appendix A.2)": `# DEC 2026 Programming Case - Dynamic Disruption Scenario Input File
+================================================
+NODES: 6
+LOCATIONS: A, B, C, D, E, F
+SHELTERS: A, B
+SHELTER_CAPACITIES: A:1200, B:1500
+POPULATIONS: B:600, D:400, E:800, F:500,
+ADDED_ZONE_G:300
+VEHICLE_OCCUPANCY: 2.5
+
+# DYNAMIC EVENTS AT T=30 MINS:
+# - Road C-D status changes to Closed
+# - Road B-C status changes to Reduced (50%)
+
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 4, Reduced
+C-D, 5, 600, 7, Closed
+B-E, 4, 300, 6, Normal
+D-F, 4, 350, 6, Normal
+E-F, 3, 500, 5, Normal`,
+  "Stress test (closures, new residents)": `# Stress test: closed shelter, shelter closing mid-run, added residents, road upgrade
+NODES: 5
+LOCATIONS: A, B, C, D, E
+SHELTERS: A, B, E
+SHELTER_CAPACITIES: A:300, B:2000, E:500
+CLOSED_SHELTERS: E
+POPULATIONS: C:1000, D:500
+VEHICLE_OCCUPANCY: 2
+IDEAL_EVACUATION_TIME: 90
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 10, Hazardous
+C-D, 5, 600, 7, Normal
+D-E, 2, 600, 3, Normal
+EVENTS:
+20, Shelter A closes
+40, Population at D increases by 100
+60, Road B-C changes to Normal`,
+};
+
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const ZONE_VARS = ["--z1", "--z2", "--z3", "--z4", "--z5", "--z6", "--z7", "--z8"];
+
+let plan = null;      // current plan (engine or C++ JSON shape)
+let view = null;      // derived data for drawing
+let pos = [];         // node positions in [0,1]^2
+let t = 0, playing = false, lastFrame = 0;
+let selectedStep = -1, stepTimer = null;
+
+// ---------- layout ----------
+function layoutNodes(p) {
+  const n = p.nodes.length;
+  const P = p.nodes.map((_, i) => ({ x: Math.cos((2 * Math.PI * i) / n) * 0.5, y: Math.sin((2 * Math.PI * i) / n) * 0.5 }));
+  const edges = p.roads.map((r) => [r.a, r.b]);
+  const k = Math.sqrt(1 / Math.max(n, 1)) * 0.9;
+  let temp = 0.12;
+  for (let it = 0; it < 700; it++) {
+    const d = P.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, dist = Math.hypot(dx, dy) || 0.01;
+      const f = (k * k) / dist;
+      d[i].x += (dx / dist) * f; d[i].y += (dy / dist) * f; d[j].x -= (dx / dist) * f; d[j].y -= (dy / dist) * f;
+    }
+    for (const [a, b] of edges) {
+      let dx = P[a].x - P[b].x, dy = P[a].y - P[b].y, dist = Math.hypot(dx, dy) || 0.01;
+      const f = (dist * dist) / k;
+      d[a].x -= (dx / dist) * f; d[a].y -= (dy / dist) * f; d[b].x += (dx / dist) * f; d[b].y += (dy / dist) * f;
+    }
+    for (let i = 0; i < n; i++) {
+      d[i].x -= P[i].x * 0.6; d[i].y -= P[i].y * 0.6; // gravity keeps isolated nodes close
+      const len = Math.hypot(d[i].x, d[i].y) || 1;
+      P[i].x += (d[i].x / len) * Math.min(len, temp); P[i].y += (d[i].y / len) * Math.min(len, temp);
+    }
+    temp *= 0.992;
+  }
+  const xs = P.map((q) => q.x), ys = P.map((q) => q.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return P.map((q) => ({ x: (q.x - x0) / (x1 - x0 || 1), y: (q.y - y0) / (y1 - y0 || 1) }));
+}
+
+// ---------- derived data ----------
+function factorAt(road, time) {
+  const s = road.schedule;
+  for (let k = s.length - 1; k >= 0; k--) if (s[k][0] <= time) return s[k][1];
+  return s[0][1];
+}
+function slotCap(road, time) {
+  const rate = road.capacityVehHr * factorAt(road, time);
+  return Math.floor((rate * (time + 1)) / 60 + 1e-9) - Math.floor((rate * time) / 60 + 1e-9);
+}
+
+function derive(p) {
+  const shared = !!p.options.sharedCapacity;
+  const ch = (r, from) => (shared ? r : 2 * r + (from === p.roads[r].a ? 0 : 1));
+  const evTimes = p.events.map((e) => e.time);
+  const endT = Math.max(p.completionMin, ...evTimes, 10) + 6;
+  const T = Math.ceil(endT) + 61;
+  const nch = shared ? p.roads.length : 2 * p.roads.length;
+  const used = Array.from({ length: nch }, () => new Float64Array(T));
+  for (const c of p.convoys) for (const [r, from, , enter] of c.legs) if (enter < T) used[ch(r, from)][enter] += c.vehicles;
+  // Prefix sums for rolling 60-minute utilization.
+  const uPre = used.map((u) => { const a = new Float64Array(T + 1); for (let i = 0; i < T; i++) a[i + 1] = a[i] + u[i]; return a; });
+  const cPre = Array.from({ length: nch }, (_, c) => {
+    const road = p.roads[shared ? c : c >> 1], a = new Float64Array(T + 1);
+    for (let i = 0; i < T; i++) a[i + 1] = a[i] + slotCap(road, i);
+    return a;
+  });
+  // Cumulative sheltered people and vehicles on roads, per minute.
+  const sheltered = new Float64Array(Math.ceil(endT) + 1), onRoad = new Float64Array(Math.ceil(endT) + 1);
+  for (const c of p.convoys) {
+    for (let m = Math.max(0, c.arrival); m < sheltered.length; m++) sheltered[m] += c.people;
+    for (const [, , , enter, exit] of c.legs) for (let m = enter; m < exit && m < onRoad.length; m++) onRoad[m] += c.vehicles;
+  }
+  const total = p.convoys.reduce((s, c) => s + c.people, 0) + p.stranded.reduce((s, c) => s + c.people, 0);
+  const origins = [...new Set(p.convoys.map((c) => c.origin).concat(p.stranded.map((c) => c.origin)))].sort((a, b) => a - b);
+  const colorOf = {};
+  origins.forEach((o, i) => { colorOf[o] = css(ZONE_VARS[i % ZONE_VARS.length]); });
+  return { shared, ch, endT, T, used, uPre, cPre, sheltered, onRoad, total, colorOf, maxOnRoad: Math.max(1, ...onRoad) };
+}
+
+function utilization(c, time) {
+  const tt = Math.max(0, Math.min(view.T - 1, Math.floor(time)));
+  const lo = Math.max(0, tt - 59);
+  const u = view.uPre[c][tt + 1] - view.uPre[c][lo], cap = view.cPre[c][tt + 1] - view.cPre[c][lo];
+  return cap > 0 ? u / cap : u > 0 ? 1 : 0;
+}
+
+// Where is a convoy at time `time`?
+function convoyState(c, time) {
+  if (time < c.start) return { kind: "future" };
+  if (!c.legs.length) return time >= c.arrival ? { kind: "arrived" } : { kind: "wait", node: c.origin };
+  for (let i = 0; i < c.legs.length; i++) {
+    const [r, from, to, enter, exit] = c.legs[i];
+    if (time < enter) return { kind: "wait", node: from };
+    if (time < exit) return { kind: "move", r, from, to, f: (time - enter) / Math.max(exit - enter, 1e-6) };
+  }
+  return { kind: "arrived" };
+}
+
+// ---------- drawing ----------
+const canvas = $("net"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+const PAD = 70;
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  W = r.width; H = r.height;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const cr = $("chart").getBoundingClientRect();
+  $("chart").width = cr.width * DPR; $("chart").height = cr.height * DPR;
+}
+const px = (i) => ({ x: PAD + pos[i].x * (W - 2 * PAD), y: PAD * 0.8 + pos[i].y * (H - 1.8 * PAD) });
+
+function heat(u) {
+  if (u <= 0.001) return css("--edge");
+  return u < 0.6 ? css("--good") : u < 0.9 ? css("--warn") : css("--bad");
+}
+
+function lanePoint(a, b, f, side) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const off = view.shared ? 0 : 5 * side;
+  return { x: a.x + dx * f + (-dy / len) * off, y: a.y + dy * f + (dx / len) * off };
+}
+
+function draw() {
+  if (!plan) return;
+  ctx.clearRect(0, 0, W, H);
+  const ink = css("--ink"), ink3 = css("--ink-3"), surface = css("--surface"), accent = css("--accent"), bad = css("--bad"), warn = css("--warn");
+
+  // Highlighted path for the selected planner step.
+  const step = selectedStep >= 0 ? plan.trace?.[selectedStep] : null;
+  const hiRoads = new Set(step && step.kind === "step" ? step.legs.map((l) => l[0]) : []);
+
+  // Roads
+  plan.roads.forEach((road, r) => {
+    const a = px(road.a), b = px(road.b), f = factorAt(road, t);
+    for (const side of view.shared ? [0] : [1, -1]) {
+      const from = side === 1 ? road.a : road.b;
+      const u = utilization(view.ch(r, from), t);
+      const p0 = lanePoint(a, b, 0, side), p1 = lanePoint(a, b, 1, side);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+      ctx.lineWidth = 2 + (road.capacityVehHr / 600) * 3;
+      ctx.strokeStyle = f <= 0 ? bad : heat(u);
+      ctx.setLineDash(f <= 0 ? [5, 5] : f < 1 ? [10, 4] : []);
+      ctx.globalAlpha = f <= 0 ? 0.7 : 1;
+      ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    if (hiRoads.has(r)) {
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.lineWidth = 14; ctx.strokeStyle = accent; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    // Label
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const label = f <= 0 ? `${road.id} CLOSED` : f < 1 ? `${road.id} ${Math.round(f * 100)}%` : `${road.id} · ${road.travelMin}m`;
+    const w = ctx.measureText(label).width + 8;
+    ctx.fillStyle = surface; ctx.globalAlpha = 0.85; ctx.fillRect(mx - w / 2, my - 8, w, 16); ctx.globalAlpha = 1;
+    ctx.fillStyle = f <= 0 ? bad : f < 1 ? warn : ink3; ctx.fillText(label, mx, my);
+  });
+
+  // Convoys
+  const waiting = new Array(plan.nodes.length).fill(0), arrivedAt = new Array(plan.nodes.length).fill(0);
+  for (const c of plan.convoys) {
+    const s = convoyState(c, t);
+    if (s.kind === "wait") waiting[s.node] += c.people;
+    else if (s.kind === "arrived") arrivedAt[c.shelter] += c.people;
+    else if (s.kind === "move") {
+      const road = plan.roads[s.r], side = s.from === road.a ? 1 : -1;
+      const q = lanePoint(px(road.a), px(road.b), s.from === road.a ? s.f : 1 - s.f, side);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 2.5 + Math.sqrt(c.vehicles) * 0.9, 0, Math.PI * 2);
+      ctx.fillStyle = view.colorOf[c.origin]; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+    }
+  }
+  for (const s of plan.stranded) if (t >= 0) waiting[s.node] += s.people;
+
+  // Nodes
+  plan.nodes.forEach((node, i) => {
+    const p = px(i);
+    const closed = node.closedFrom >= 0 && t >= node.closedFrom;
+    if (node.shelter) {
+      const w = 54, h = 40;
+      ctx.fillStyle = surface; ctx.strokeStyle = closed ? bad : ink; ctx.lineWidth = 2;
+      roundRect(p.x - w / 2, p.y - h / 2, w, h, 7); ctx.fill(); ctx.stroke();
+      const frac = node.capacity > 0 ? Math.min(1, arrivedAt[i] / node.capacity) : 0;
+      ctx.fillStyle = closed ? ink3 : css("--good"); ctx.globalAlpha = 0.35;
+      ctx.fillRect(p.x - w / 2 + 2, p.y + h / 2 - 2 - (h - 4) * frac, w - 4, (h - 4) * frac); ctx.globalAlpha = 1;
+      ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(node.name, p.x, p.y - 5);
+      ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = ink3;
+      ctx.fillText(`${arrivedAt[i]}/${node.capacity}`, p.x, p.y + 10);
+      if (closed) { ctx.fillStyle = bad; ctx.font = "600 10px system-ui"; ctx.fillText("CLOSED", p.x, p.y - h / 2 - 8); }
+      else { ctx.fillStyle = ink3; ctx.font = "10px system-ui"; ctx.fillText("shelter", p.x, p.y - h / 2 - 8); }
+    } else {
+      const r = 15;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = surface; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = view.colorOf[i] || ink3; ctx.stroke();
+      ctx.fillStyle = ink; ctx.font = "600 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(node.name, p.x, p.y);
+    }
+    if (waiting[i] > 0) {
+      ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center";
+      const label = `${Math.round(waiting[i])} waiting`, w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = css("--accent-soft"); roundRect(p.x - w / 2, p.y + 26, w, 17, 8); ctx.fill();
+      ctx.fillStyle = accent; ctx.fillText(label, p.x, p.y + 35);
+    }
+  });
+
+  updateHud(waiting);
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function drawChart() {
+  const c = $("chart"), g = c.getContext("2d"), w = c.width / DPR, h = c.height / DPR;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, w, h);
+  if (!plan) return;
+  const L = 34, R = 8, Tp = 8, B = 20, n = view.sheltered.length;
+  const X = (m) => L + (m / (n - 1)) * (w - L - R), Y = (v) => Tp + (1 - v) * (h - Tp - B);
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.font = "10px system-ui"; g.fillStyle = css("--ink-3");
+  for (const v of [0, 0.5, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillText(`${v * 100}%`, 2, Y(v) + 3); }
+  for (let m = 0; m < n; m += n > 150 ? 30 : 15) g.fillText(`${m}`, X(m) - 6, h - 5);
+  // vehicles on road (area)
+  g.beginPath(); g.moveTo(X(0), Y(0));
+  for (let m = 0; m < n; m++) g.lineTo(X(m), Y(view.onRoad[m] / view.maxOnRoad * 0.6));
+  g.lineTo(X(n - 1), Y(0)); g.closePath(); g.fillStyle = css("--accent"); g.globalAlpha = 0.15; g.fill(); g.globalAlpha = 1;
+  // sheltered (line)
+  g.beginPath();
+  for (let m = 0; m < n; m++) { const v = view.total ? view.sheltered[m] / view.total : 0; m ? g.lineTo(X(m), Y(v)) : g.moveTo(X(m), Y(v)); }
+  g.strokeStyle = css("--good"); g.lineWidth = 2; g.stroke();
+  // lower bound + events + cursor
+  if (plan.lowerBoundMin > 0 && plan.lowerBoundMin < n) {
+    g.setLineDash([3, 3]); g.strokeStyle = css("--ink-3"); g.beginPath(); g.moveTo(X(plan.lowerBoundMin), Tp); g.lineTo(X(plan.lowerBoundMin), h - B); g.stroke(); g.setLineDash([]);
+    g.fillStyle = css("--ink-3"); g.fillText("bound", X(plan.lowerBoundMin) + 3, Tp + 9);
+  }
+  for (const e of plan.events) if (e.time > 0) { g.strokeStyle = css("--bad"); g.beginPath(); g.moveTo(X(e.time), Tp); g.lineTo(X(e.time), h - B); g.stroke(); }
+  g.strokeStyle = css("--ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(Math.min(t, n - 1)), Tp); g.lineTo(X(Math.min(t, n - 1)), h - B); g.stroke();
+}
+
+// ---------- HUD / narration ----------
+function updateHud(waiting) {
+  const m = Math.min(Math.floor(t), view.sheltered.length - 1);
+  const sheltered = view.sheltered[Math.max(0, m)];
+  let moving = 0;
+  for (const c of plan.convoys) if (convoyState(c, t).kind === "move") moving += c.vehicles;
+  const waitingPeople = waiting.reduce((a, b) => a + b, 0);
+  $("clock").innerHTML = `t = ${t.toFixed(0)} <small>min</small>`;
+  $("stats").innerHTML = [
+    [`${Math.round(sheltered)}`, `in shelters of ${view.total}`],
+    [`${moving}`, "vehicles on roads"],
+    [`${Math.round(waitingPeople)}`, "people waiting"],
+    [`${plan.completionMin}`, "plan completion (min)"],
+    [`${plan.lowerBoundMin.toFixed(1)}`, "lower bound (min)"],
+  ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+
+  // Narrative: what is going on right now.
+  const parts = [];
+  const recent = plan.events.filter((e) => e.time <= t && t - e.time < 12);
+  for (const e of recent)
+    parts.push(`<b style="color:var(--bad)">T=${e.time}:</b> ${esc(e.text)}${plan.options.foresight ? "" : ` · the planner cancelled every trip leg not yet started (${e.vehiclesReplanned} vehicles) and re-ran CCRP from where each group was.`}`);
+  let busiest = null;
+  plan.roads.forEach((road, r) => {
+    for (const from of view.shared ? [road.a] : [road.a, road.b]) {
+      const u = utilization(view.ch(r, from), t);
+      if (!busiest || u > busiest.u) busiest = { u, name: view.shared ? road.id : `${plan.nodes[from].name}→${plan.nodes[from === road.a ? road.b : road.a].name}` };
+    }
+  });
+  if (t < 0.5) parts.push("Everyone is at their origin. Press play: each dot is a convoy that the planner reserved road capacity for.");
+  else if (sheltered >= view.total - 0.5) parts.push("Everyone who can be reached is in a shelter.");
+  else if (busiest && busiest.u > 0.85) parts.push(`Road ${busiest.name} is near its limit (${Math.round(busiest.u * 100)}% of its capacity over the last hour). Convoys behind it wait at the node for a free slot instead of overloading it.`);
+  else if (waitingPeople > 0) parts.push(`${Math.round(waitingPeople)} people are waiting for road space; the planner has already scheduled when each group leaves.`);
+  if (plan.stranded.length && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${plan.stranded.reduce((s, c) => s + c.people, 0)} people could not be routed: see the report for why.</span>`);
+  $("narr").innerHTML = parts.join("<br>");
+
+  // Event banner
+  const flash = plan.events.find((e) => e.time > 0 && t >= e.time && t - e.time < 6);
+  $("banner").textContent = flash ? `T=${flash.time}: ${flash.text}` : "";
+  $("banner").classList.toggle("show", !!flash);
+  $("scrub").value = t;
+  drawChart();
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------- tabs: steps, report, assignments ----------
+function fillPanels() {
+  const tr = $("trace");
+  if (!plan.trace) {
+    tr.innerHTML = `<div><span class="k">—</span><span>Plans loaded from the C++ program don't carry the step trace. Run the same scenario here to see each step.</span></div>`;
+    $("stepPlay").disabled = true;
+  } else {
+    $("stepPlay").disabled = false;
+    let k = 0;
+    tr.innerHTML = plan.trace.map((s, i) => {
+      if (s.kind === "event") return `<div class="ev" data-i="${i}"><span class="k">T=${s.time}</span><span>⚠ ${esc(s.text)} — ${s.released} vehicles' unstarted trips released</span></div>`;
+      k++;
+      const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join("→");
+      return `<div data-i="${i}"><span class="k">#${k}</span><span>${s.vehicles} veh from ${plan.nodes[s.origin].name}: ${s.legs.length ? route : "shelter in place"} → <b>${plan.nodes[s.shelter].name}</b> at t=${s.arrival}</span></div>`;
+    }).join("");
+  }
+  $("stepDetail").textContent = "Select a step to see why the planner made it.";
+  $("reportText").textContent = plan.reportText || "This plan came from the C++ program; its report is the .txt file written next to plan.json.";
+
+  // Assignment summary grouped like the report.
+  const groups = new Map();
+  for (const c of plan.convoys) {
+    const route = [plan.nodes[c.origin].name, ...c.legs.map((l) => plan.nodes[l[2]].name)].join("-");
+    const key = `${c.origin}|${c.shelter}|${route}`;
+    const g = groups.get(key) || { origin: c.origin, shelter: c.shelter, route: c.legs.length ? route : "shelter in place", veh: 0, ppl: 0, d0: 1e9, a1: 0 };
+    g.veh += c.legs.length ? c.vehicles : 0; g.ppl += c.people;
+    g.d0 = Math.min(g.d0, c.legs.length ? c.legs[0][3] : c.arrival); g.a1 = Math.max(g.a1, c.arrival);
+    groups.set(key, g);
+  }
+  const rows = [...groups.values()].sort((a, b) => a.origin - b.origin || b.ppl - a.ppl);
+  $("assignTable").innerHTML = `<thead><tr><th>From</th><th>To shelter</th><th>Route</th><th class="num">Vehicles</th><th class="num">People</th><th class="num">First departs</th><th class="num">Last arrives</th></tr></thead><tbody>` +
+    rows.map((g) => `<tr><td><span style="color:${view.colorOf[g.origin]}">●</span> ${esc(plan.nodes[g.origin].name)}</td><td>${esc(plan.nodes[g.shelter].name)}</td><td>${esc(g.route)}</td><td class="num">${g.veh}</td><td class="num">${g.ppl}</td><td class="num">${g.d0}</td><td class="num">${g.a1}</td></tr>`).join("") +
+    plan.stranded.map((s) => `<tr><td>${esc(plan.nodes[s.node].name)}</td><td colspan="3" style="color:var(--bad)">not reachable</td><td class="num">${s.people}</td><td></td><td></td></tr>`).join("") + "</tbody>";
+}
+
+function selectStep(i, jump = true) {
+  selectedStep = i;
+  document.querySelectorAll("#trace div").forEach((d) => d.classList.toggle("sel", +d.dataset.i === i));
+  const el = document.querySelector(`#trace div[data-i="${i}"]`);
+  if (el) el.scrollIntoView({ block: "nearest" });
+  const s = plan.trace[i];
+  if (s.kind === "event") {
+    $("stepDetail").innerHTML = `<b>Event at minute ${s.time}.</b> ${esc(s.text)}.<br>Every reserved road slot from minute ${s.time} on is freed. The ${s.released} vehicles involved go back in the queue at the node they'll be at when the event happens, and the loop continues with the new road and shelter conditions.`;
+    if (jump) { t = s.time; draw(); }
+    return;
+  }
+  const route = [plan.nodes[s.node].name, ...s.legs.map((l) => plan.nodes[l[2]].name)].join(" → ");
+  const legs = s.legs.map((l) => `${plan.nodes[l[1]].name}→${plan.nodes[l[2]].name} enter min ${l[3]}, exit ${l[4]}`).join("; ");
+  $("stepDetail").innerHTML = s.legs.length
+    ? `<b>${s.waitingGroups} group(s) were waiting</b>; ${s.candidates} could still reach a shelter. The group from <b>${esc(plan.nodes[s.origin].name)}</b> (now at ${esc(plan.nodes[s.node].name)}, ready at minute ${s.ready}) had the <b>earliest possible arrival</b>: Shelter ${esc(plan.nodes[s.shelter].name)} at minute ${s.arrival} via ${esc(route)}.<br>Legs: ${esc(legs)}.<br>It sends <b>${s.vehicles} vehicles (${s.people} people)</b>; the amount was limited by ${esc(s.limit)}. Those slots are now reserved, so the next search sees less room on this path.`
+    : `<b>${esc(plan.nodes[s.origin].name)} is itself a shelter</b>, so ${s.people} residents shelter in place at minute ${s.arrival} without using any road (limited by ${esc(s.limit)}).`;
+  if (jump) { t = s.legs.length ? s.legs[0][3] : s.arrival; draw(); }
+}
+
+// ---------- running ----------
+function setPlan(p) {
+  plan = p;
+  view = derive(p);
+  pos = layoutNodes(p);
+  t = 0; selectedStep = -1; playing = false;
+  $("playBtn").textContent = "▶ Play";
+  $("scrub").max = view.endT;
+  $("ticks").innerHTML = p.events.filter((e) => e.time > 0).map((e) =>
+    `<span style="left:${(e.time / view.endT) * 100}%" title="${esc(e.text)}" data-t="${e.time}">▲ T=${e.time}</span>`).join("");
+  fillPanels();
+  resize(); draw();
+}
+
+function runPlanner() {
+  $("err").textContent = "";
+  try {
+    const name = $("preset").value.startsWith("Custom") ? "custom.txt" : ({ "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt" }[$("preset").value] || "stress.txt");
+    const p = Engine.solve($("scenarioText").value, name, {
+      foresight: $("optForesight").checked, bpr: $("optBpr").checked, sharedCapacity: $("optShared").checked });
+    setPlan(p);
+  } catch (e) {
+    $("err").textContent = "Could not plan: " + e.message;
+  }
+}
+
+function frame(now) {
+  if (playing) {
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    t = Math.min(view.endT, t + dt * parseFloat($("speed").value));
+    if (t >= view.endT) { playing = false; $("playBtn").textContent = "▶ Play"; }
+    draw();
+  }
+  lastFrame = now;
+  requestAnimationFrame(frame);
+}
+
+// ---------- results table ----------
+function buildResults() {
+  const modes = [["Reactive", {}], ["Foresight", { foresight: true }], ["Reactive + BPR", { bpr: true }], ["Shared capacity", { sharedCapacity: true }]];
+  let html = `<thead><tr><th>Scenario</th><th>Mode</th><th class="num">Completion (min)</th><th class="num">Lower bound</th><th class="num">Gap</th><th class="num">Evacuated</th><th>Bottleneck (t=0)</th></tr></thead><tbody>`;
+  for (const [name, text] of Object.entries(PRESETS)) for (const [mode, opt] of modes) {
+    const p = Engine.solve(text, name, opt);
+    const ev = p.convoys.reduce((s, c) => s + c.people, 0), tot = ev + p.stranded.reduce((s, c) => s + c.people, 0);
+    const gap = p.lowerBoundMin > 0 ? `+${Math.round((p.completionMin / p.lowerBoundMin - 1) * 100)}%` : "—";
+    html += `<tr><td>${esc(name)}</td><td>${mode}</td><td class="num">${p.completionMin}</td><td class="num">${p.lowerBoundMin.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${ev} / ${tot}</td><td>${p.cutRoads.map((r) => p.roads[r].id).join(", ")}</td></tr>`;
+  }
+  $("resultsTable").innerHTML = html + "</tbody>";
+}
+
+// ---------- wiring ----------
+function init() {
+  const sel = $("preset");
+  for (const name of [...Object.keys(PRESETS), "Custom (edit the text)"]) sel.add(new Option(name, name));
+  sel.onchange = () => { if (PRESETS[sel.value]) { $("scenarioText").value = PRESETS[sel.value]; runPlanner(); } };
+  $("scenarioText").value = PRESETS["Dynamic scenario (Appendix A.2)"];
+  sel.value = "Dynamic scenario (Appendix A.2)";
+  $("scenarioText").addEventListener("input", () => { sel.value = "Custom (edit the text)"; });
+  $("runBtn").onclick = runPlanner;
+  for (const id of ["optForesight", "optBpr", "optShared"]) $(id).onchange = runPlanner;
+  $("playBtn").onclick = () => {
+    if (t >= view.endT) t = 0;
+    playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play";
+  };
+  $("restartBtn").onclick = () => { t = 0; draw(); };
+  $("scrub").oninput = (e) => { t = parseFloat(e.target.value); draw(); };
+  $("ticks").onclick = (e) => { if (e.target.dataset.t) { t = +e.target.dataset.t; draw(); } };
+  $("jsonFile").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const p = JSON.parse(await f.text());
+      if (!p.convoys || !p.roads) throw new Error("not a plan.json from evac --json");
+      setPlan(p);
+      $("err").textContent = "";
+    } catch (err) { $("err").textContent = "Could not load: " + err.message; }
+    e.target.value = "";
+  };
+  document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".tabpane").forEach((p) => p.classList.toggle("on", p.id === "tab-" + b.dataset.tab));
+  });
+  $("trace").onclick = (e) => { const d = e.target.closest("div[data-i]"); if (d) selectStep(+d.dataset.i); };
+  $("stepPlay").onclick = () => {
+    if (stepTimer) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay planning steps"; return; }
+    playing = false; $("playBtn").textContent = "▶ Play";
+    let i = selectedStep < 0 || selectedStep >= plan.trace.length - 1 ? 0 : selectedStep + 1;
+    $("stepPlay").textContent = "❚❚ Stop";
+    stepTimer = setInterval(() => {
+      if (!plan.trace || i >= plan.trace.length) { clearInterval(stepTimer); stepTimer = null; $("stepPlay").textContent = "▶ Replay planning steps"; return; }
+      selectStep(i++);
+    }, 450);
+  };
+
+  // Drag nodes + road tooltips.
+  let drag = -1;
+  const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  canvas.addEventListener("pointerdown", (e) => {
+    const m = at(e);
+    drag = pos.findIndex((_, i) => { const p = px(i); return Math.hypot(p.x - m.x, p.y - m.y) < 26; });
+    if (drag >= 0) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const m = at(e);
+    if (drag >= 0) {
+      pos[drag] = { x: Math.min(1, Math.max(0, (m.x - PAD) / (W - 2 * PAD))), y: Math.min(1, Math.max(0, (m.y - PAD * 0.8) / (H - 1.8 * PAD))) };
+      draw(); return;
+    }
+    let best = null;
+    plan.roads.forEach((road, r) => {
+      const a = px(road.a), b = px(road.b), dx = b.x - a.x, dy = b.y - a.y;
+      const k = Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(a.x + k * dx - m.x, a.y + k * dy - m.y);
+      if (d < 10 && (!best || d < best.d)) best = { d, r };
+    });
+    const tip = $("tip");
+    if (!best) { tip.style.display = "none"; return; }
+    const road = plan.roads[best.r], f = factorAt(road, t);
+    const dirs = (view.shared ? [road.a] : [road.a, road.b]).map((from) => {
+      const to = from === road.a ? road.b : road.a, c = view.ch(best.r, from);
+      const tot = view.uPre[c][view.T];
+      return `${view.shared ? "both ways" : `${plan.nodes[from].name}→${plan.nodes[to].name}`}: ${Math.round(utilization(c, t) * 100)}% last hour, ${tot} veh total`;
+    });
+    tip.innerHTML = `<b>Road ${esc(road.id)}</b><br>${road.capacityVehHr} veh/h × ${Math.round(f * 100)}% = ${Math.round(road.capacityVehHr * f)} veh/h<br>travel ${road.travelMin} min<br>${dirs.map(esc).join("<br>")}`;
+    tip.style.display = "block";
+    tip.style.left = Math.min(m.x + 14, W - 250) + "px"; tip.style.top = m.y + 14 + "px";
+  });
+  canvas.addEventListener("pointerup", () => { drag = -1; });
+  canvas.addEventListener("pointerleave", () => { $("tip").style.display = "none"; });
+  window.addEventListener("resize", () => { resize(); draw(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (plan) { view = derive(plan); draw(); } });
+
+  runPlanner();
+  buildResults();
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>

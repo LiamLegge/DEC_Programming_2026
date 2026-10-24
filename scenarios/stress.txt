@@ -1,0 +1,18 @@
+# Stress test: closed shelter, shelter closing mid-run, added residents, road upgrade
+NODES: 5
+LOCATIONS: A, B, C, D, E
+SHELTERS: A, B, E
+SHELTER_CAPACITIES: A:300, B:2000, E:500
+CLOSED_SHELTERS: E
+POPULATIONS: C:1000, D:500
+VEHICLE_OCCUPANCY: 2
+IDEAL_EVACUATION_TIME: 90
+ROADS:
+A-C, 4, 500, 5, Normal
+B-C, 3, 400, 10, Hazardous
+C-D, 5, 600, 7, Normal
+D-E, 2, 600, 3, Normal
+EVENTS:
+20, Shelter A closes
+40, Population at D increases by 100
+60, Road B-C changes to Normal

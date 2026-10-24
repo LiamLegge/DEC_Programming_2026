@@ -1,6 +1,6 @@
 // main.cpp - Command-line entry point for the DEC 2026 evacuation planner.
 //
-// Usage: evac <scenario.txt> [-o report.txt] [--foresight] [--bpr] [--shared-capacity]
+// Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]
 //
 // Reads one organizer scenario file, plans the evacuation, and writes the
 // routing report to a .txt file (default: <scenario>_report.txt) and stdout.
@@ -18,7 +18,8 @@
 namespace {
 
 void usage() {
-    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--foresight] [--bpr] [--shared-capacity]\n"
+    std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr] [--shared-capacity]\n"
+                 "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
                  "  --shared-capacity  both directions of a road share one capacity\n";
@@ -27,11 +28,12 @@ void usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string inputPath, outputPath;
+    std::string inputPath, outputPath, jsonPath;
     PlannerOptions opt;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-o" && i + 1 < argc) outputPath = argv[++i];
+        else if (a == "--json" && i + 1 < argc) jsonPath = argv[++i];
         else if (a == "--foresight") opt.foresight = true;
         else if (a == "--bpr") opt.bpr = true;
         else if (a == "--shared-capacity") opt.sharedCapacity = true;
@@ -75,6 +77,13 @@ int main(int argc, char** argv) {
         if (!out) throw std::runtime_error("Cannot write report to " + outputPath);
         out << report.str();
         std::cout << report.str() << "Report written to " << outputPath << "\n";
+
+        if (!jsonPath.empty()) {
+            std::ofstream json(jsonPath);
+            if (!json) throw std::runtime_error("Cannot write JSON to " + jsonPath);
+            writeJson(json, in);
+            std::cout << "Plan JSON written to " << jsonPath << "\n";
+        }
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
         return 1;

@@ -34,6 +34,17 @@ Writes `scenarios/initial_report.txt` (and prints it). Options:
 | `--foresight` | Plan with every future event known at t=0 (default is reactive) |
 | `--bpr` | Congestion delay: travel time = t0·(1 + 0.15·(v/c)⁴) using last hour's load |
 | `--shared-capacity` | Both directions of a road share one capacity (default: each direction gets full capacity) |
+| `--json plan.json` | Also write the plan as JSON, for replay in the viewer |
+
+## Explainer and live viewer
+
+Open [docs/viewer.html](docs/viewer.html) in a browser (no server needed). It
+compares the candidate algorithms and their trade-offs, walks through this
+implementation, and has an interactive viewer that runs the planner, animates
+convoys and road load over time, and steps through every CCRP decision. The
+viewer's planner is a JavaScript port of `src/*.cpp`; it produces the same
+plans and report text as `evac.exe` for all the bundled scenarios and option
+combinations. It can also replay a `plan.json` exported by the C++ program.
 
 ## Architecture
 
@@ -42,7 +53,7 @@ src/model.h      Scenario, Road, Event data types
 src/parser.*     Tolerant .txt reader (keys, ROADS table, events in comments or an EVENTS: block)
 src/planner.*    CCRP routing over 1-minute capacity slots + event replanning
 src/maxflow.*    Dinic max-flow / min-cut: bottleneck roads and a lower bound on completion time
-src/report.*     Report: assignments, events, capacity checks, critical roads, assumptions
+src/report.*     Report: assignments, events, capacity checks, critical roads, assumptions, JSON export
 src/main.cpp     CLI
 ```
 

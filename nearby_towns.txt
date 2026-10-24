@@ -4,380 +4,434 @@ Source: OpenStreetMap contributors (openstreetmap.org)
 1. Bridgewater (town)
    Longitude: -64.5193946
    Latitude: 44.3774134
-   Shelter capacity: 446 people
-   Status: Evacuation
+   Shelter capacity: 168 people
+   Population: 39672 people
+   Status: Safe
 
 2. Huckleberry Point (locality)
    Longitude: -64.4950619
    Latitude: 44.3697465
-   Shelter capacity: 1277 people
-   Status: Safe
+   Shelter capacity: 1155 people
+   Population: 16707 people
+   Status: Evacuation
 
 3. High Head (locality)
    Longitude: -64.4926524
    Latitude: 44.3681005
-   Shelter capacity: 1067 people
-   Status: Safe
+   Shelter capacity: 1567 people
+   Population: 31144 people
+   Status: Evacuation
 
 4. Marsh Point (locality)
    Longitude: -64.4864292
    Latitude: 44.3682499
-   Shelter capacity: 1654 people
+   Shelter capacity: 949 people
+   Population: 22224 people
    Status: Evacuation
 
 5. Cookville (village)
    Longitude: -64.5364382
    Latitude: 44.4006749
-   Shelter capacity: 824 people
-   Status: Evacuation
+   Shelter capacity: 1442 people
+   Population: 43643 people
+   Status: Safe
 
 6. Wileville (village)
    Longitude: -64.5549776
    Latitude: 44.3717233
-   Shelter capacity: 1679 people
-   Status: Safe
+   Shelter capacity: 1395 people
+   Population: 34743 people
+   Status: Evacuation
 
 7. Oak Hill (village)
    Longitude: -64.488891
    Latitude: 44.3984156
-   Shelter capacity: 756 people
-   Status: Evacuation
+   Shelter capacity: 773 people
+   Population: 33637 people
+   Status: Safe
 
 8. Weagle Point (locality)
    Longitude: -64.4775502
    Latitude: 44.369146
-   Shelter capacity: 331 people
+   Shelter capacity: 1938 people
+   Population: 7737 people
    Status: Safe
 
 9. Dayspring (village)
    Longitude: -64.4718806
    Latitude: 44.3783816
-   Shelter capacity: 1145 people
-   Status: Safe
+   Shelter capacity: 1164 people
+   Population: 33503 people
+   Status: Evacuation
 
 10. Hebbville (village)
    Longitude: -64.5453646
    Latitude: 44.3459493
-   Shelter capacity: 243 people
-   Status: Safe
+   Shelter capacity: 484 people
+   Population: 36123 people
+   Status: Evacuation
 
 Pairwise distances between towns:
 Driving distance and estimated time use OSRM and OpenStreetMap road data.
-Average speed is driving distance divided by estimated route time; it is not a posted speed limit.
 Vehicle access type is randomly assigned for simulation and may not match the actual route.
 
 Bridgewater to Huckleberry Point
    Straight-line: 2.1 km
    Driving route: 2,699 m (2.70 km)
-   Estimated travel time: 3 min
-   Average speed: 48.4 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.06 hours
+   Vehicle access type: Highway
+   Road capacity: 156 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to High Head
    Straight-line: 2.4 km
    Driving route: 2,817 m (2.82 km)
-   Estimated travel time: 4 min
-   Average speed: 44.4 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.06 hours
+   Vehicle access type: Trail
+   Road capacity: 19 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Marsh Point
    Straight-line: 2.8 km
    Driving route: 3,415 m (3.42 km)
-   Estimated travel time: 5 min
-   Average speed: 42.1 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.08 hours
+   Vehicle access type: Side road
+   Road capacity: 337 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Cookville
    Straight-line: 2.9 km
    Driving route: 3,814 m (3.81 km)
-   Estimated travel time: 5 min
-   Average speed: 46.6 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.08 hours
+   Vehicle access type: Trail
+   Road capacity: 482 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Wileville
    Straight-line: 2.9 km
    Driving route: 3,447 m (3.45 km)
-   Estimated travel time: 6 min
-   Average speed: 36.6 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.09 hours
+   Vehicle access type: Trail
+   Road capacity: 477 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Oak Hill
    Straight-line: 3.4 km
    Driving route: 4,168 m (4.17 km)
-   Estimated travel time: 5 min
-   Average speed: 47.1 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.09 hours
+   Vehicle access type: Side road
+   Road capacity: 180 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Weagle Point
    Straight-line: 3.5 km
    Driving route: 4,348 m (4.35 km)
-   Estimated travel time: 6 min
-   Average speed: 42.1 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.10 hours
+   Vehicle access type: Trail
+   Road capacity: 267 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Dayspring
    Straight-line: 3.8 km
    Driving route: 6,135 m (6.13 km)
-   Estimated travel time: 8 min
-   Average speed: 47.1 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Side road
+   Road capacity: 463 vehicles per hour
+   Bidirectional: true
 
 Bridgewater to Hebbville
    Straight-line: 4.1 km
    Driving route: 5,138 m (5.14 km)
-   Estimated travel time: 6 min
-   Average speed: 49.8 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.10 hours
+   Vehicle access type: Trail
+   Road capacity: 116 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to High Head
    Straight-line: 0.3 km
    Driving route: 4,758 m (4.76 km)
-   Estimated travel time: 5 min
-   Average speed: 54.9 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.09 hours
+   Vehicle access type: Trail
+   Road capacity: 265 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Marsh Point
    Straight-line: 0.7 km
    Driving route: 716 m (0.72 km)
-   Estimated travel time: 2 min
-   Average speed: 28.2 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.03 hours
+   Vehicle access type: Side road
+   Road capacity: 84 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Cookville
    Straight-line: 4.8 km
    Driving route: 5,381 m (5.38 km)
-   Estimated travel time: 6 min
-   Average speed: 55.5 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.10 hours
+   Vehicle access type: Trail
+   Road capacity: 425 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Wileville
    Straight-line: 4.8 km
    Driving route: 5,753 m (5.75 km)
-   Estimated travel time: 7 min
-   Average speed: 48.0 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.12 hours
+   Vehicle access type: Trail
+   Road capacity: 414 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Oak Hill
    Straight-line: 3.2 km
    Driving route: 5,734 m (5.73 km)
-   Estimated travel time: 6 min
-   Average speed: 55.3 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.10 hours
+   Vehicle access type: Trail
+   Road capacity: 128 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Weagle Point
    Straight-line: 1.4 km
    Driving route: 6,289 m (6.29 km)
-   Estimated travel time: 8 min
-   Average speed: 49.7 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Trail
+   Road capacity: 390 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Dayspring
    Straight-line: 2.1 km
    Driving route: 3,436 m (3.44 km)
-   Estimated travel time: 4 min
-   Average speed: 46.1 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.07 hours
+   Vehicle access type: Trail
+   Road capacity: 168 vehicles per hour
+   Bidirectional: true
 
 Huckleberry Point to Hebbville
    Straight-line: 4.8 km
    Driving route: 7,307 m (7.31 km)
-   Estimated travel time: 8 min
-   Average speed: 56.7 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Highway
+   Road capacity: 478 vehicles per hour
+   Bidirectional: true
 
 High Head to Marsh Point
    Straight-line: 0.5 km
    Driving route: 5,474 m (5.47 km)
-   Estimated travel time: 7 min
-   Average speed: 49.6 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.11 hours
+   Vehicle access type: Side road
+   Road capacity: 330 vehicles per hour
+   Bidirectional: true
 
 High Head to Cookville
    Straight-line: 5.0 km
    Driving route: 6,154 m (6.15 km)
-   Estimated travel time: 7 min
-   Average speed: 52.9 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.12 hours
+   Vehicle access type: Highway
+   Road capacity: 479 vehicles per hour
+   Bidirectional: true
 
 High Head to Wileville
    Straight-line: 5.0 km
    Driving route: 5,992 m (5.99 km)
-   Estimated travel time: 8 min
-   Average speed: 46.2 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Highway
+   Road capacity: 224 vehicles per hour
+   Bidirectional: true
 
 High Head to Oak Hill
    Straight-line: 3.4 km
    Driving route: 6,508 m (6.51 km)
-   Estimated travel time: 7 min
-   Average speed: 52.9 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.12 hours
+   Vehicle access type: Side road
+   Road capacity: 416 vehicles per hour
+   Bidirectional: true
 
 High Head to Weagle Point
    Straight-line: 1.2 km
    Driving route: 1,531 m (1.53 km)
-   Estimated travel time: 2 min
-   Average speed: 38.4 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.04 hours
+   Vehicle access type: Side road
+   Road capacity: 181 vehicles per hour
+   Bidirectional: true
 
 High Head to Dayspring
    Straight-line: 2.0 km
    Driving route: 8,194 m (8.19 km)
-   Estimated travel time: 10 min
-   Average speed: 51.4 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Highway
+   Road capacity: 15 vehicles per hour
+   Bidirectional: true
 
 High Head to Hebbville
    Straight-line: 4.9 km
    Driving route: 7,005 m (7.01 km)
-   Estimated travel time: 8 min
-   Average speed: 56.0 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Trail
+   Road capacity: 81 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Cookville
    Straight-line: 5.4 km
    Driving route: 6,097 m (6.10 km)
-   Estimated travel time: 7 min
-   Average speed: 49.4 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.12 hours
+   Vehicle access type: Highway
+   Road capacity: 118 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Wileville
    Straight-line: 5.5 km
    Driving route: 6,469 m (6.47 km)
-   Estimated travel time: 9 min
-   Average speed: 44.3 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.15 hours
+   Vehicle access type: Trail
+   Road capacity: 298 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Oak Hill
    Straight-line: 3.4 km
    Driving route: 6,451 m (6.45 km)
-   Estimated travel time: 8 min
-   Average speed: 49.6 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.13 hours
+   Vehicle access type: Side road
+   Road capacity: 470 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Weagle Point
    Straight-line: 0.7 km
    Driving route: 7,006 m (7.01 km)
-   Estimated travel time: 9 min
-   Average speed: 45.8 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.15 hours
+   Vehicle access type: Trail
+   Road capacity: 79 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Dayspring
    Straight-line: 1.6 km
    Driving route: 3,261 m (3.26 km)
-   Estimated travel time: 5 min
-   Average speed: 37.8 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.09 hours
+   Vehicle access type: Highway
+   Road capacity: 32 vehicles per hour
+   Bidirectional: true
 
 Marsh Point to Hebbville
    Straight-line: 5.3 km
    Driving route: 8,023 m (8.02 km)
-   Estimated travel time: 9 min
-   Average speed: 51.7 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Side road
+   Road capacity: 408 vehicles per hour
+   Bidirectional: true
 
 Cookville to Wileville
    Straight-line: 3.5 km
    Driving route: 5,024 m (5.02 km)
-   Estimated travel time: 5 min
-   Average speed: 56.9 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.09 hours
+   Vehicle access type: Side road
+   Road capacity: 153 vehicles per hour
+   Bidirectional: true
 
 Cookville to Oak Hill
    Straight-line: 3.8 km
    Driving route: 5,541 m (5.54 km)
-   Estimated travel time: 6 min
-   Average speed: 54.8 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.10 hours
+   Vehicle access type: Trail
+   Road capacity: 85 vehicles per hour
+   Bidirectional: true
 
 Cookville to Weagle Point
    Straight-line: 5.8 km
    Driving route: 7,713 m (7.71 km)
-   Estimated travel time: 9 min
-   Average speed: 49.1 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Highway
+   Road capacity: 361 vehicles per hour
+   Bidirectional: true
 
 Cookville to Dayspring
    Straight-line: 5.7 km
    Driving route: 8,999 m (9.00 km)
-   Estimated travel time: 10 min
-   Average speed: 52.3 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.17 hours
+   Vehicle access type: Side road
+   Road capacity: 136 vehicles per hour
+   Bidirectional: true
 
 Cookville to Hebbville
    Straight-line: 6.1 km
    Driving route: 8,730 m (8.73 km)
-   Estimated travel time: 10 min
-   Average speed: 54.7 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Side road
+   Road capacity: 14 vehicles per hour
+   Bidirectional: true
 
 Wileville to Oak Hill
    Straight-line: 6.0 km
    Driving route: 6,747 m (6.75 km)
-   Estimated travel time: 8 min
-   Average speed: 47.8 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.14 hours
+   Vehicle access type: Trail
+   Road capacity: 234 vehicles per hour
+   Bidirectional: true
 
 Wileville to Weagle Point
    Straight-line: 6.2 km
    Driving route: 7,740 m (7.74 km)
-   Estimated travel time: 10 min
-   Average speed: 45.9 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.17 hours
+   Vehicle access type: Side road
+   Road capacity: 442 vehicles per hour
+   Bidirectional: true
 
 Wileville to Dayspring
    Straight-line: 6.6 km
    Driving route: 9,165 m (9.17 km)
-   Estimated travel time: 12 min
-   Average speed: 47.7 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.19 hours
+   Vehicle access type: Side road
+   Road capacity: 150 vehicles per hour
+   Bidirectional: true
 
 Wileville to Hebbville
    Straight-line: 3.0 km
    Driving route: 4,959 m (4.96 km)
-   Estimated travel time: 7 min
-   Average speed: 41.1 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.12 hours
+   Vehicle access type: Trail
+   Road capacity: 139 vehicles per hour
+   Bidirectional: true
 
 Oak Hill to Weagle Point
    Straight-line: 3.4 km
    Driving route: 8,057 m (8.06 km)
-   Estimated travel time: 10 min
-   Average speed: 49.0 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Highway
+   Road capacity: 346 vehicles per hour
+   Bidirectional: true
 
 Oak Hill to Dayspring
    Straight-line: 2.6 km
    Driving route: 4,775 m (4.77 km)
-   Estimated travel time: 10 min
-   Average speed: 29.3 km/h
-   Random vehicle access type: Trail
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Side road
+   Road capacity: 127 vehicles per hour
+   Bidirectional: true
 
 Oak Hill to Hebbville
    Straight-line: 7.4 km
    Driving route: 9,075 m (9.07 km)
-   Estimated travel time: 10 min
-   Average speed: 54.4 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.17 hours
+   Vehicle access type: Side road
+   Road capacity: 497 vehicles per hour
+   Bidirectional: true
 
 Weagle Point to Dayspring
    Straight-line: 1.1 km
    Driving route: 9,725 m (9.73 km)
-   Estimated travel time: 12 min
-   Average speed: 48.9 km/h
-   Random vehicle access type: Highway
+   Estimated travel time: 0.20 hours
+   Vehicle access type: Trail
+   Road capacity: 413 vehicles per hour
+   Bidirectional: true
 
 Weagle Point to Hebbville
    Straight-line: 6.0 km
    Driving route: 8,536 m (8.54 km)
-   Estimated travel time: 10 min
-   Average speed: 51.9 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.16 hours
+   Vehicle access type: Trail
+   Road capacity: 201 vehicles per hour
+   Bidirectional: true
 
 Dayspring to Hebbville
    Straight-line: 6.9 km
    Driving route: 10,743 m (10.74 km)
-   Estimated travel time: 12 min
-   Average speed: 53.1 km/h
-   Random vehicle access type: Side road
+   Estimated travel time: 0.20 hours
+   Vehicle access type: Trail
+   Road capacity: 406 vehicles per hour
+   Bidirectional: true
 

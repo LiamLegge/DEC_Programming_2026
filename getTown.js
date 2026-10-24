@@ -6,6 +6,8 @@ const { stdin, stdout } = require("node:process");
 const OUTPUT_FILE = "nearby_towns.txt";
 const TOWN_LIMIT = 10;
 const MAX_SHELTER_CAPACITY = 2000;
+const MAX_ROAD_CAPACITY = 500;
+const MAX_POPULATION = 50000;
 const TOWN_STATUSES = ["Evacuation", "Safe"];
 const ROAD_ACCESS_TYPES = ["Highway", "Side road", "Trail"];
 const SEARCH_RADII_KM = [150];
@@ -184,13 +186,8 @@ async function getDrivingRouteMatrix(towns) {
     return { distances: data.distances, durations: data.durations };
 }
 
-function formatDuration(seconds) {
-    const totalMinutes = Math.round(seconds / 60);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours === 0) return `${minutes} min`;
-    if (minutes === 0) return `${hours} hr`;
-    return `${hours} hr ${minutes} min`;
+function formatDurationHours(seconds) {
+    return (seconds / 3600).toFixed(2);
 }
 
 async function main() {
@@ -203,6 +200,7 @@ async function main() {
 
     towns.forEach(town => {
         town.shelterCapacity = randomInt(MAX_SHELTER_CAPACITY + 1);
+        town.population = randomInt(MAX_POPULATION + 1);
         town.status = TOWN_STATUSES[randomInt(TOWN_STATUSES.length)];
     });
 
@@ -219,6 +217,7 @@ async function main() {
             `   Longitude: ${town.longitude}`,
             `   Latitude: ${town.latitude}`,
             `   Shelter capacity: ${town.shelterCapacity} people`,
+            `   Population: ${town.population} people`,
             `   Status: ${town.status}`,
             ""
         );
@@ -227,7 +226,6 @@ async function main() {
     lines.push(
         "Pairwise distances between towns:",
         "Driving distance and estimated time use OSRM and OpenStreetMap road data.",
-        "Average speed is driving distance divided by estimated route time; it is not a posted speed limit.",
         "Vehicle access type is randomly assigned for simulation and may not match the actual route.",
         ""
     );
@@ -235,12 +233,11 @@ async function main() {
     for (let i = 0; i < towns.length; i++) {
         for (let j = i + 1; j < towns.length; j++) {
             const roadAccessType = ROAD_ACCESS_TYPES[randomInt(ROAD_ACCESS_TYPES.length)];
+            const roadCapacity = randomInt(MAX_ROAD_CAPACITY + 1);
             const roadDistanceMeters = drivingRoutes.distances[i][j];
             const routeDurationSeconds = drivingRoutes.durations[i][j];
+            const bidirectional = true;
             const routeAvailable = roadDistanceMeters != null && routeDurationSeconds != null;
-            const averageSpeedKmh = routeAvailable && routeDurationSeconds > 0
-                ? roadDistanceMeters / routeDurationSeconds * 3.6
-                : null;
             lines.push(
                 `${towns[i].name} to ${towns[j].name}`,
                 `   Straight-line: ${distanceKm(
@@ -252,9 +249,10 @@ async function main() {
                 `   Driving route: ${roadDistanceMeters == null
                     ? "No driving route found"
                     : `${Math.round(roadDistanceMeters).toLocaleString("en-CA")} m (${(roadDistanceMeters / 1000).toFixed(2)} km)`}`,
-                `   Estimated travel time: ${routeAvailable ? formatDuration(routeDurationSeconds) : "Unavailable"}`,
-                `   Average speed: ${averageSpeedKmh == null ? "Unavailable" : `${averageSpeedKmh.toFixed(1)} km/h`}`,
-                `   Random vehicle access type: ${roadAccessType}`,
+                `   Estimated travel time: ${routeAvailable ? `${formatDurationHours(routeDurationSeconds)} hours` : "Unavailable"}`,
+                `   Vehicle access type: ${roadAccessType}`,
+                `   Road capacity: ${roadCapacity} vehicles per hour`,
+                `   Bidirectional: ${bidirectional}`,
                 ""
             );
         }

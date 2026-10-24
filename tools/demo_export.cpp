@@ -164,14 +164,33 @@ int main(int argc, char** argv) {
         js << (k ? "," : "") << "[" << order[k] << "," << STATION_VANS << "]";
     }
     js << "],\n";
+    // What tools/optimal_bound.py needs to rebuild the research scenario as an
+    // LP, using the planner's own conventions for who needs EMS and car counts.
+    js << "\"model\":{\"occupancy\":" << improved.occupancy << ",\"tentShare\":" << improved.tentCarShare
+       << ",\"tentCap\":" << improved.tentCapacity << ",\"emsCap\":" << improved.emsCapacity << ",\"emsLoad\":" << improved.emsLoadMin
+       << ",\"nodes\":[";
+    for (int i = 0; i < n; ++i) {
+        long long ems = improved.emsShare(improved.population[i]);
+        int vans = improved.emsStationed[i] + (improved.isShelter[i] && !improved.shelterClosed[i] ? improved.emsPerShelter : 0);
+        js << (i ? "," : "") << "{\"pop\":" << improved.population[i] << ",\"ems\":" << ems
+           << ",\"shelter\":" << (improved.isShelter[i] ? improved.shelterCapacity[i] : -1) << ",\"vans\":" << vans << "}";
+    }
+    js << "],\"roads\":[";
+    for (int r = 0; r < m; ++r)
+        js << (r ? "," : "") << "[" << improved.roads[r].a << "," << improved.roads[r].b << "," << improved.roads[r].capacityVehHr
+           << "," << improved.roads[r].travelMin << "]";
+    js << "]},\n";
     RiskOptions ro;
     ro.seed = RESEARCH_SEED;
     ro.learnRuns = 15; ro.tuneRuns = 8; ro.testRuns = 8;
     std::ostringstream riskReport;
     RiskModel risk = trainRiskAware(improved, plain, ro, riskReport);
     std::cerr << "risk model trained (active=" << risk.active() << ")\n";
-    PlannerOptions withResearch = plain, perfect = plain;
+    // Perfect information = the research planner told every event in advance,
+    // so the only difference between the two is knowing the future.
+    PlannerOptions withResearch = plain;
     if (risk.active()) withResearch.risk = &risk;
+    PlannerOptions perfect = withResearch;
     perfect.foresight = true;
     js << "\"risk\":{\"active\":" << (risk.active() ? "true" : "false") << ",\"route\":" << risk.routeWeight
        << ",\"shelter\":" << risk.shelterWeight << ",\"ems\":" << risk.emsWeight << "},\n";
@@ -190,7 +209,9 @@ int main(int argc, char** argv) {
             Outcome o0 = evaluate(a, plain), o1 = evaluate(b, withResearch), o2 = evaluate(b, perfect);
             js << (total ? ",\n" : "\n") << "{\"type\":" << q(TYPES[ti]) << ",\"seed\":" << runSeed(TEST_SEED, ti, run)
                << ",\"plain\":[" << o0.stranded << "," << o0.finish << "],\"research\":[" << o1.stranded << "," << o1.finish
-               << "],\"perfect\":[" << o2.stranded << "," << o2.finish << "]}";
+               << "],\"perfect\":[" << o2.stranded << "," << o2.finish << "],\"events\":";
+            writeEvents(js, base, ev);
+            js << "}";
             // A replay should show research helping and staying close to perfect information.
             double gain = (o0.stranded - o1.stranded) - 0.5 * std::max(0LL, o1.stranded - o2.stranded) + 0.05 * (o0.finish - o1.finish);
             if (TYPES[ti] == "wildfire" && gain > bestGain) { bestGain = gain; bestType = ti; bestRun = run; }
@@ -206,7 +227,8 @@ int main(int argc, char** argv) {
     a.events = ev; b.events = ev;
     PlanResult r0, r1, r2;
     Outcome o0 = evaluate(a, plain, &r0), o1 = evaluate(b, withResearch, &r1), o2 = evaluate(b, perfect, &r2);
-    js << "\"live\":{\"type\":" << q(TYPES[bestType]) << ",\"desc\":" << q(desc) << ",\"events\":";
+    js << "\"live\":{\"type\":" << q(TYPES[bestType]) << ",\"test\":" << bestType * TEST_RUNS + bestRun
+       << ",\"desc\":" << q(desc) << ",\"events\":";
     writeEvents(js, base, ev);
     js << ",\n\"plain\":";
     writePlan(js, r0, o0);

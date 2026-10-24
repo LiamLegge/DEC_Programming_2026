@@ -185,7 +185,7 @@ bool parseCondition(const std::string& text, double& factor, std::string& label)
         label = os.str();
     }
     return true;
-}
+} 
 
 Scenario parseScenario(const std::string& path) {
     std::ifstream in(path);

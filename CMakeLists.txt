@@ -13,7 +13,8 @@ add_executable(evac
   src/planner.cpp
   src/maxflow.cpp
   src/report.cpp
-  src/advisor.cpp)
+  src/advisor.cpp
+  src/simulate.cpp)
 
 if(MSVC)
   target_compile_options(evac PRIVATE /W4)

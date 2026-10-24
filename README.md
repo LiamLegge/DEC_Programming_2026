@@ -41,12 +41,46 @@ Writes `scenarios/initial_report.txt` (and prints it). Options:
 | `--foresight` | Plan with every future event known at t=0 (default is reactive) |
 | `--bpr` | Congestion delay: travel time = t0·(1 + 0.15·(v/c)⁴) using last hour's load |
 | `--json plan.json` | Also write the plan as JSON, for replay in the viewer |
+| `--simulate N` | Also run N randomized disasters of each type and write `<scenario>_disasters.txt` |
+| `--seed S` | Seed for the simulation (default 2026); same seed = same disasters, in C++ and the viewer |
+| `--types LIST` | Disaster types to simulate, e.g. `wildfire,flood` (default: all three) |
+
+## Disaster simulator (plan before it happens)
+
+```bash
+./evac.exe input.txt --simulate 50
+```
+
+Runs many randomized wildfires, floods and hurricanes on the same network and
+writes a pre-disaster action plan. Disasters spread over the road network
+itself (free-flow travel time from a random epicentre, scaled 0..1), so they
+work on files with or without coordinates:
+
+- **Wildfire**: spreads from a random point at a random speed until contained;
+  smoke makes roads Hazardous ahead of the front, the fire closes roads and
+  shelters it reaches.
+- **Flood**: water rises around a random low point; roads inside are Reduced,
+  then patchily Closed (more likely near the centre); nearby shelters may close.
+- **Hurricane**: rain bands reduce roads everywhere, landfall makes nearby
+  roads Hazardous, debris closes random roads, some shelters lose power.
+
+Each run is planned exactly like a live emergency (reactive by default) and
+graded zone by zone with the advisor. The report gives, per disaster type, the
+finish time (mean and 90th percentile), how often people are stranded, roads
+closed and shelters lost; per zone, how often it strands people, gets cut to
+one exit or none, and its 90% finish time; shelters at risk (with the backup
+places needed if one is lost); the roads closed most often; and a ranked
+action plan (early-evacuation triggers, one-way operation, long-term roads).
+The top zones' "station EMS vans here" action is tested by re-running the same
+disasters with the vans in place. The worst run of each type is listed with
+its seed and can be replayed in the viewer.
 
 ## Explainer and live viewer
 
 Open [docs/viewer.html](docs/viewer.html) in a browser (no server needed). It
 compares the candidate algorithms and their trade-offs, walks through this
-implementation, and has an interactive viewer that runs the planner, animates
+implementation, has a disaster simulator section (same results as
+`--simulate`, with "replay worst run"), and has an interactive viewer that runs the planner, animates
 convoys and road load over time, and steps through every CCRP decision. The
 viewer's planner is a JavaScript port of `src/*.cpp`; it produces the same
 plans and report text as `evac.exe` for all the bundled scenarios and option
@@ -60,6 +94,7 @@ src/parser.*     Tolerant .txt reader (keys, ROADS table, events in comments or 
 src/planner.*    EMS dispatch + CCRP car routing over 1-minute capacity slots, event replanning
 src/maxflow.*    Dinic max-flow / min-cut: bottleneck roads; car, EMS-run and EMS-fleet lower bounds
 src/advisor.*    Preventative measures: per-zone risk, tested recommendations (what-if re-runs)
+src/simulate.*   Disaster simulator: wildfire/flood/hurricane templates, Monte Carlo runs, action plan
 src/report.*     Report: assignments, events, capacity checks, critical roads, assumptions, JSON export
 src/main.cpp     CLI
 ```

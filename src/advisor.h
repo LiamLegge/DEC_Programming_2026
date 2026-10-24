@@ -34,5 +34,6 @@ struct ZoneAdvice {
     long long whatIfStranded = -1;
 };
 
+// whatIf = false skips the re-planning tests (used by the disaster simulator).
 std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& opt, const Planner& planner,
-                                    const PlanResult& plan);
+                                    const PlanResult& plan, bool whatIf = true);

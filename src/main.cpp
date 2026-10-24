@@ -1,10 +1,13 @@
 // main.cpp - Command-line entry point for the DEC 2026 evacuation planner.
 //
 // Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]
+//             [--simulate N [--seed S] [--types wildfire,flood,hurricane]]
 //
 // Reads one organizer scenario file, plans the evacuation, and writes the
 // routing report to a .txt file (default: <scenario>_report.txt) and stdout.
+#include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -15,11 +18,17 @@
 #include "parser.h"
 #include "planner.h"
 #include "report.h"
+#include "simulate.h"
 
 namespace {
 
 void usage() {
     std::cerr << "Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]\n"
+                 "            [--simulate N [--seed S] [--types wildfire,flood,hurricane]]\n"
+                 "  --simulate N       also run N randomized disasters of each type and write\n"
+                 "                     <scenario>_disasters.txt (vulnerable zones + action plan)\n"
+                 "  --seed S           random seed for the simulation (default 2026)\n"
+                 "  --types LIST       disaster types to simulate (default: all three)\n"
                  "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
@@ -33,23 +42,35 @@ void usage() {
 int main(int argc, char** argv) {
     std::string inputPath, outputPath, jsonPath;
     PlannerOptions opt;
+    SimOptions sim;
+    bool simulate = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-o" && i + 1 < argc) outputPath = argv[++i];
         else if (a == "--json" && i + 1 < argc) jsonPath = argv[++i];
         else if (a == "--foresight") opt.foresight = true;
+        else if (a == "--simulate" && i + 1 < argc) { simulate = true; sim.runs = std::max(1, std::atoi(argv[++i])); }
+        else if (a == "--seed" && i + 1 < argc) sim.seed = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--types" && i + 1 < argc) {
+            sim.types.clear();
+            std::stringstream list(argv[++i]);
+            for (std::string t; std::getline(list, t, ',');) {
+                if (t == "wildfire" || t == "flood" || t == "hurricane") sim.types.push_back(t);
+                else { std::cerr << "Unknown disaster type '" << t << "'\n"; return 1; }
+            }
+            if (sim.types.empty()) { usage(); return 1; }
+        }
         else if (a == "--bpr") opt.bpr = true;
         else if (a == "-h" || a == "--help") { usage(); return 0; }
         else if (inputPath.empty() && a[0] != '-') inputPath = a;
         else { usage(); return 1; }
     }
     if (inputPath.empty()) { usage(); return 1; }
-    if (outputPath.empty()) {
-        size_t dot = inputPath.find_last_of('.');
-        size_t slash = inputPath.find_last_of("/\\");
-        bool hasExt = dot != std::string::npos && (slash == std::string::npos || dot > slash);
-        outputPath = (hasExt ? inputPath.substr(0, dot) : inputPath) + "_report.txt";
-    }
+    size_t dot = inputPath.find_last_of('.');
+    size_t slash = inputPath.find_last_of("/\\");
+    bool hasExt = dot != std::string::npos && (slash == std::string::npos || dot > slash);
+    const std::string stem = hasExt ? inputPath.substr(0, dot) : inputPath;
+    if (outputPath.empty()) outputPath = stem + "_report.txt";
 
     try {
         Scenario sc = parseScenario(inputPath);
@@ -87,6 +108,16 @@ int main(int argc, char** argv) {
             if (!json) throw std::runtime_error("Cannot write JSON to " + jsonPath);
             writeJson(json, in);
             std::cout << "Plan JSON written to " << jsonPath << "\n";
+        }
+
+        if (simulate) {
+            std::ostringstream sim_report;
+            simulateDisasters(sc, opt, sim, sim_report);
+            const std::string simPath = stem + "_disasters.txt";
+            std::ofstream simOut(simPath);
+            if (!simOut) throw std::runtime_error("Cannot write simulation report to " + simPath);
+            simOut << sim_report.str();
+            std::cout << "\n" << sim_report.str() << "Disaster simulation written to " << simPath << "\n";
         }
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";

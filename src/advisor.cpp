@@ -78,7 +78,7 @@ std::string exitRoads(const Scenario& sc, int node, const std::vector<double>& f
 }  // namespace
 
 std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& opt, const Planner& planner,
-                                    const PlanResult& plan) {
+                                    const PlanResult& plan, bool whatIf) {
     const int n = static_cast<int>(sc.nodes.size());
     const int AFTER = INT_MAX / 8;
     std::vector<double> factor0, factorEnd;
@@ -154,7 +154,7 @@ std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& op
         a.risk = high ? "HIGH" : medium ? "MEDIUM" : "LOW";
 
         // ---- What-if: EMS vans stationed in the zone ----
-        if ((high || medium) && s.emsPeople > 0 && fewestExits > 0) {
+        if (whatIf && (high || medium) && s.emsPeople > 0 && fewestExits > 0) {
             Scenario alt = sc;
             a.stationVans = std::max(1, sc.emsPerShelter);
             alt.emsStationed[node] += a.stationVans;

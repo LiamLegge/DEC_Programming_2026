@@ -129,6 +129,18 @@ button.primary:hover { filter: brightness(1.08); }
 .trace div.ev { color: var(--bad); font-weight: 600; }
 .trace .k { color: var(--ink-3); font-family: var(--mono); }
 .stepdetail { margin-top: 10px; }
+.sim-controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+.sim-controls label { font-size: .88rem; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.sim-controls input[type=number] { width: 90px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font: inherit; color: var(--ink); }
+.progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; flex-basis: 100%; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+.vuln td.cell { text-align: center; font-variant-numeric: tabular-nums; font-size: .82rem; }
+.vuln th.sub { font-weight: 500; font-size: .75rem; color: var(--ink-3); text-align: center; }
+.plan-list { margin: 0; padding-left: 22px; }
+.plan-list > li { margin: 0 0 12px; }
+.plan-list ul { margin: 4px 0 0; padding-left: 18px; font-size: .92rem; }
+.type-card .big { font: 600 1.4rem var(--mono); }
+.type-card .muted { font-size: .82rem; color: var(--ink-2); }
 .risk { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 6px; vertical-align: middle; }
 .risk.HIGH { background: var(--bad); } .risk.MEDIUM { background: var(--warn); } .risk.LOW { background: var(--good); }
 .advice-card ul { margin: 6px 0 0; padding-left: 18px; }
@@ -143,7 +155,7 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
   <b>DEC 2026 · Evacuation Planner</b>
   <nav>
     <a href="#problem">Problem</a><a href="#approaches">Approaches</a><a href="#tradeoffs">Trade-offs</a>
-    <a href="#implementation">How it works</a><a href="#viewer">Live viewer</a><a href="#results">Results</a><a href="#limits">Limits</a>
+    <a href="#implementation">How it works</a><a href="#viewer">Live viewer</a><a href="#disasters">Disasters</a><a href="#results">Results</a><a href="#limits">Limits</a>
   </nav>
 </div></header>
 
@@ -421,6 +433,28 @@ while some group can still reach a shelter:
       <div class="tabpane" id="tab-assign"><div class="tablewrap"><table id="assignTable"></table></div></div>
     </div>
   </div>
+</div></section>
+
+<!-- =============================== DISASTERS =============================== -->
+<section id="disasters"><div class="wrap">
+  <h2>Disaster simulator: plan before it happens</h2>
+  <p class="sub">The live viewer handles one emergency as it unfolds. Here the same planner is run against many randomized wildfires, floods and hurricanes on the scenario loaded above, to find which zones are vulnerable <i>before</i> anything happens and what to do about it. Each run is planned exactly like a real emergency (events are only learned when they happen), graded zone by zone, and the results are aggregated into a ranked action plan. The top recommendations are tested by re-running the same disasters with EMS vans stationed in the zone. Runs use a seeded random generator, so the same seed gives the same disasters here and in <code>evac --simulate</code>.</p>
+  <div class="grid g3">
+    <div class="card"><h4>🔥 Wildfire</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Starts at a random location and spreads along the road network at a random speed until it is contained. Smoke makes roads <b>Hazardous</b> ahead of the front; the fire <b>closes</b> the roads and shelters it reaches.</p></div>
+    <div class="card"><h4>🌊 Flood</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Water rises around a random low point. Roads inside the flood radius become <b>Reduced</b>, then patchily <b>Closed</b> (more likely near the centre); shelters near the centre may close at the peak.</p></div>
+    <div class="card"><h4>🌀 Hurricane</h4><p class="muted" style="margin:4px 0 0;font-size:.9rem">Rain bands <b>reduce</b> roads everywhere; landfall makes nearby roads <b>Hazardous</b>; debris <b>closes</b> random roads (more near landfall); some shelters lose power and close.</p></div>
+  </div>
+  <div class="panel sim-controls" style="margin-top:14px">
+    <label><input type="checkbox" class="simType" value="wildfire" checked>🔥 Wildfire</label>
+    <label><input type="checkbox" class="simType" value="flood" checked>🌊 Flood</label>
+    <label><input type="checkbox" class="simType" value="hurricane" checked>🌀 Hurricane</label>
+    <label>Runs per type <select id="simRuns" style="width:auto"><option>10</option><option selected>30</option><option>50</option><option>100</option></select></label>
+    <label>Seed <input type="number" id="simSeed" value="2026" min="0"></label>
+    <button class="primary" id="simRun">Run simulation</button>
+    <span id="simStatus" style="font-size:.85rem;color:var(--ink-3)">Uses the scenario and options from the viewer above.</span>
+    <div class="progress"><div id="simBar"></div></div>
+  </div>
+  <div id="simOut"></div>
 </div></section>
 
 <!-- =============================== RESULTS =============================== -->
@@ -1380,7 +1414,7 @@ const Engine = (() => {
     });
     return minutes;
   }
-  function adviseZones(sc, opt, planner, plan) {
+  function adviseZones(sc, opt, planner, plan, whatIf = true) {
     const n = sc.nodes.length, AFTER = Math.floor(INF / 2);
     const factor0 = sc.roads.map((r) => r.initialFactor), factorEnd = sc.roads.map((_, i) => planner.factorAt(i, AFTER));
     const open0 = sc.closed.map((c) => !c), openEnd = sc.nodes.map((_, i) => planner.shelterOpenAt(i, AFTER));
@@ -1414,7 +1448,7 @@ const Engine = (() => {
       const high = s.stranded > 0 || fewestExits <= 1 || critical;
       const medium = fewestExits === 2 || a.meanCarWaitMin >= 10 || clearance > 30;
       a.risk = high ? "HIGH" : medium ? "MEDIUM" : "LOW";
-      if ((high || medium) && s.emsPeople > 0 && fewestExits > 0) {
+      if (whatIf && (high || medium) && s.emsPeople > 0 && fewestExits > 0) {
         a.stationVans = Math.max(1, sc.emsPerShelter);
         const alt = { ...sc, emsStationed: sc.emsStationed.slice() };
         alt.emsStationed[node] += a.stationVans;
@@ -1453,6 +1487,305 @@ const Engine = (() => {
     return out;
   }
 
+  // ---------- simulate.cpp ----------
+  // mulberry32, bit-for-bit the same as the C++ Rng.
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    const next = () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return (t ^ (t >>> 14)) >>> 0;
+    };
+    const uniform = (lo = 0, hi = 1) => lo + (hi - lo) * (next() / 4294967296);
+    return { next, uniform };
+  }
+  function runSeed(seed, type, run) {
+    let h = seed >>> 0;
+    h = Math.imul(h ^ (type + 1), 0x85EBCA6B) >>> 0;
+    h = Math.imul(h ^ (run + 1), 0xC2B2AE35) >>> 0;
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function travelFrom(sc, src) {
+    const dist = new Array(sc.nodes.length).fill(-1), pq = new MinHeap();
+    dist[src] = 0; pq.push([0, src]);
+    while (pq.size) {
+      const [t, u] = pq.pop();
+      if (t > dist[u]) continue;
+      for (const r of sc.roads) {
+        if (r.a !== u && r.b !== u) continue;
+        const v = r.a === u ? r.b : r.a;
+        if (dist[v] < 0 || t + r.travelMin < dist[v]) { dist[v] = t + r.travelMin; pq.push([dist[v], v]); }
+      }
+    }
+    return dist;
+  }
+  const DISASTER_TYPES = ["wildfire", "flood", "hurricane"];
+  function generateDisaster(base, type, seed, horizonMin) {
+    const n = base.nodes.length, m = base.roads.length, rng = makeRng(seed);
+    const epi = Math.min(n - 1, Math.floor(rng.uniform() * n));
+    const dist = travelFrom(base, epi);
+    const maxD = Math.max(1, ...dist);
+    const norm = (i) => (dist[i] < 0 ? 1 : dist[i] / maxD);
+    const at = (t) => Math.floor(Math.max(0, t));
+    const hits = Array.from({ length: m }, () => []), shelterClose = new Array(n).fill(-1), H = horizonMin;
+    const mid = (r) => (norm(base.roads[r].a) + norm(base.roads[r].b)) / 2;
+    let description;
+    if (type === "wildfire") {
+      const r0 = rng.uniform(0, 0.1), speed = rng.uniform(0.003, 0.01), smoke = rng.uniform(0.1, 0.2);
+      const contained = rng.uniform(0.35, 0.85);
+      for (let r = 0; r < m; r++) {
+        const d = mid(r), tSmoke = (d - r0 - smoke) / speed, tFire = (d - r0) / speed;
+        if (d <= contained + smoke && tSmoke <= H) hits[r].push({ time: at(tSmoke), factor: 0.25, label: "Hazardous (smoke)" });
+        if (d <= contained && tFire <= H) hits[r].push({ time: at(tFire), factor: 0, label: "Closed (fire)" });
+      }
+      for (let i = 0; i < n; i++) {
+        const tFire = (norm(i) - r0) / speed;
+        if (base.isShelter[i] && norm(i) <= contained && tFire <= H) shelterClose[i] = at(tFire);
+      }
+      description = `fire starts near ${base.nodes[epi]}, spreads ${Math.round(speed * 1000) / 10}% of the network per min and is contained at ${Math.round(contained * 100)}%`;
+    } else if (type === "flood") {
+      const radius = rng.uniform(0.2, 0.55), onset = rng.uniform(10, 40), peak = onset + rng.uniform(20, 60);
+      for (let r = 0; r < m; r++) {
+        const u1 = rng.uniform(), u2 = rng.uniform(), u3 = rng.uniform(), d = mid(r);
+        if (d >= radius) continue;
+        const p = 1 - d / radius;
+        if (u1 < p) hits[r].push({ time: at(onset), factor: 0.5, label: "Reduced (flooding)" });
+        if (u2 < 0.8 * p && peak + (d / radius) * 30 * u3 <= H)
+          hits[r].push({ time: at(peak + (d / radius) * 30 * u3), factor: 0, label: "Closed (flooded)" });
+      }
+      for (let i = 0; i < n; i++) {
+        const u = rng.uniform(), inner = 0.6 * radius;
+        if (base.isShelter[i] && norm(i) < inner && u < 1 - norm(i) / inner) shelterClose[i] = at(peak);
+      }
+      description = `flood around ${base.nodes[epi]}, reaching ${Math.round(radius * 100)}% of the network, rising from min ${Math.round(onset)} and peaking at min ${Math.round(peak)}`;
+    } else {
+      const eye = rng.uniform(0.3, 0.6), landfall = rng.uniform(20, 60);
+      for (let r = 0; r < m; r++) {
+        const u1 = rng.uniform(), u2 = rng.uniform(), u3 = rng.uniform(), u4 = rng.uniform(), d = mid(r);
+        if (u1 < 0.6) hits[r].push({ time: at(u2 * landfall), factor: 0.5, label: "Reduced (rain bands)" });
+        if (d < eye) hits[r].push({ time: at(landfall), factor: 0.25, label: "Hazardous (winds)" });
+        if (u3 < 0.10 + 0.25 * (1 - d)) hits[r].push({ time: at(landfall + u4 * 90), factor: 0, label: "Closed (debris)" });
+      }
+      for (let i = 0; i < n; i++) {
+        const u1 = rng.uniform(), u2 = rng.uniform();
+        if (base.isShelter[i] && u1 < 0.35 * (1 - norm(i))) shelterClose[i] = at(landfall + u2 * 60);
+      }
+      description = `landfall near ${base.nodes[epi]} at min ${Math.round(landfall)}, strongest winds within ${Math.round(eye * 100)}% of the network`;
+    }
+    const events = [];
+    for (let r = 0; r < m; r++) {
+      hits[r].sort((x, y) => (x.time !== y.time ? x.time - y.time : x.factor - y.factor));
+      let current = base.roads[r].initialFactor;
+      for (const hh of hits[r]) {
+        if (hh.factor >= current - 1e-9) continue;
+        events.push({ time: hh.time, type: "road", target: base.roads[r].id, value: hh.factor, label: hh.label });
+        current = hh.factor;
+      }
+    }
+    for (let i = 0; i < n; i++)
+      if (shelterClose[i] >= 0 && !base.closed[i]) events.push({ time: shelterClose[i], type: "shelter", target: base.nodes[i], value: 0, label: "Closed" });
+    events.sort((x, y) => x.time - y.time);
+    return { events, description };
+  }
+
+  const titleCase = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+  const p90 = (v) => { if (!v.length) return -1; const s = v.slice().sort((a, b) => a - b); return s[Math.ceil(0.9 * s.length) - 1]; };
+  const meanOf = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+  const pctStr = (x) => `${Math.round(x * 100)}%`;
+  const shareOf = (k, runs) => (runs > 0 ? k / runs : 0);
+  const withDisaster = (base, type, seed, horizon, stationZone = -1, vans = 0) => {
+    const sc = { ...base, emsStationed: base.emsStationed.slice() };
+    if (stationZone >= 0) sc.emsStationed[stationZone] += vans;
+    const g = generateDisaster(base, type, seed, horizon);
+    sc.events = g.events;
+    return { sc, description: g.description };
+  };
+
+  // Generator: yields progress (0..1) after each planned run, returns { reportText, data }.
+  function* simulateGen(text, name, options = {}, so = {}) {
+    const S = Object.assign({ runs: 50, seed: 2026, types: DISASTER_TYPES.slice(), horizonMin: 180, whatIfZones: 3 }, so);
+    const input = parseScenario(text, name);
+    if (options.overrides) Object.assign(input, options.overrides);
+    const base = { ...input, events: [] };
+    const popt = { foresight: !!options.foresight, bpr: !!options.bpr };
+    const n = base.nodes.length, m = base.roads.length, T = S.types.length;
+    const totalWork = T * S.runs * (1 + S.whatIfZones);
+    let work = 0;
+
+    const agg = S.types.map(() => ({ zones: new Map(), completions: [], strandedPeople: 0, roadsClosed: 0, sheltersLost: 0,
+      strandedRuns: 0, roadClosedRuns: new Array(m).fill(0), shelterLostRuns: new Array(n).fill(0),
+      worstRun: -1, worstStranded: -1, worstCompletion: -1, worstDescription: "", worstSeed: 0 }));
+    for (let ti = 0; ti < T; ti++) {
+      const ta = agg[ti];
+      for (let run = 0; run < S.runs; run++) {
+        const seed = runSeed(S.seed, ti, run);
+        const { sc, description } = withDisaster(base, S.types[ti], seed, S.horizonMin);
+        const p = new Planner(sc, popt), res = p.run();
+        const advice = adviseZones(sc, p.opt, p, res, false);
+        let stranded = 0;
+        for (const a of advice) {
+          if (!ta.zones.has(a.node)) ta.zones.set(a.node, { runs: 0, high: 0, strandedRuns: 0, fewExitRuns: 0, strandedPeople: 0, emsPeople: 0, finishes: [] });
+          const z = ta.zones.get(a.node);
+          z.runs++; if (a.risk === "HIGH") z.high++;
+          if (a.stranded > 0) { z.strandedRuns++; z.strandedPeople += a.stranded; }
+          if (Math.min(a.exits, a.exitsAfter) <= 1) z.fewExitRuns++;
+          const finish = Math.max(a.carsDoneMin, a.emsDoneMin);
+          if (finish >= 0) z.finishes.push(finish);
+          z.emsPeople += a.emsPeople;
+          stranded += a.stranded;
+        }
+        for (const ev of sc.events) {
+          if (ev.type === "road" && ev.value <= 0) { ta.roadClosedRuns[base.roadIndex(ev.target)]++; ta.roadsClosed++; }
+          else if (ev.type === "shelter") { ta.shelterLostRuns[base.nodeId(ev.target, false)]++; ta.sheltersLost++; }
+        }
+        ta.completions.push(res.completionMin);
+        ta.strandedPeople += stranded;
+        if (stranded > 0) ta.strandedRuns++;
+        if (stranded > ta.worstStranded || (stranded === ta.worstStranded && res.completionMin > ta.worstCompletion))
+          Object.assign(ta, { worstRun: run, worstStranded: stranded, worstCompletion: res.completionMin, worstDescription: description, worstSeed: seed });
+        yield ++work / totalWork;
+      }
+    }
+
+    const zoneIds = [...new Set(agg.flatMap((ta) => [...ta.zones.keys()]))].sort((a, b) => a - b);
+    const ranking = zoneIds.map((node) => {
+      const zr = { node, score: 0, worstType: 0 };
+      agg.forEach((ta, ti) => {
+        const z = ta.zones.get(node);
+        if (!z) return;
+        const s = 0.5 * shareOf(z.strandedRuns, z.runs) + 0.3 * shareOf(z.fewExitRuns, z.runs) + 0.2 * shareOf(z.high, z.runs);
+        if (s > zr.score + 1e-12) { zr.score = s; zr.worstType = ti; }
+      });
+      return zr;
+    });
+    ranking.sort((x, y) => y.score - x.score);
+
+    const L = [], RULE = "=".repeat(50);
+    L.push(RULE, "DEC 2026 DISASTER SIMULATION REPORT", RULE);
+    L.push(`SCENARIO: ${base.name} (base network; its own events are replaced by simulated disasters)`);
+    L.push(`RUNS: ${S.runs} per disaster type, seed ${S.seed}, disasters act up to min ${S.horizonMin}, ${popt.foresight ? "foresight" : "reactive"} planning`);
+    L.push("DISASTER TYPES:");
+    for (const t of S.types) {
+      if (t === "wildfire") L.push("- Wildfire: starts at a random location and spreads along the road network; smoke makes roads Hazardous", "  ahead of the front, and the fire closes the roads and shelters it reaches.");
+      else if (t === "flood") L.push("- Flood: water rises around a random low point; roads inside are Reduced, then patchily Closed, and", "  shelters near the centre may close.");
+      else L.push("- Hurricane: rain bands reduce roads everywhere, landfall makes nearby roads Hazardous, debris closes", "  random roads (more near landfall), and some shelters lose power.");
+    }
+    L.push("", "SUMMARY BY DISASTER TYPE:");
+    const summary = agg.map((ta, ti) => ({ type: S.types[ti], finishMean: meanOf(ta.completions), finishP90: p90(ta.completions),
+      strandedShare: shareOf(ta.strandedRuns, S.runs), strandedMean: ta.strandedPeople / S.runs,
+      roadsClosed: ta.roadsClosed / S.runs, sheltersLost: ta.sheltersLost / S.runs }));
+    for (const s of summary)
+      L.push(`- ${titleCase(s.type)}: finish mean ${fixed(s.finishMean, 1)} min, 90% of runs by min ${s.finishP90}; people stranded in ${pctStr(s.strandedShare)} of runs (mean ${fixed(s.strandedMean, 1)} people); ${fixed(s.roadsClosed, 1)} roads closed and ${fixed(s.sheltersLost, 1)} shelters lost per run`);
+    L.push("", "ZONE VULNERABILITY (share of runs: rated HIGH / anyone stranded / cut to one exit or none; 90% finish min):");
+    const zones = [];
+    for (const zr of ranking) {
+      L.push(`- Zone ${base.nodes[zr.node]} (score ${fixed(zr.score, 2)})`);
+      const per = [];
+      agg.forEach((ta, ti) => {
+        const z = ta.zones.get(zr.node);
+        if (!z) { per.push(null); return; }
+        const fin = p90(z.finishes);
+        per.push({ high: shareOf(z.high, z.runs), stranded: shareOf(z.strandedRuns, z.runs), few: shareOf(z.fewExitRuns, z.runs), finish: fin });
+        L.push(`    ${titleCase(S.types[ti]).padEnd(10)} HIGH ${pctStr(shareOf(z.high, z.runs)).padStart(4)}  stranded ${pctStr(shareOf(z.strandedRuns, z.runs)).padStart(4)}  few exits ${pctStr(shareOf(z.fewExitRuns, z.runs)).padStart(4)}  finish ${fin >= 0 ? fin : "-"}`);
+      });
+      zones.push({ node: zr.node, name: base.nodes[zr.node], score: zr.score, worstType: S.types[zr.worstType], perType: per });
+    }
+    L.push("", "SHELTERS AT RISK:");
+    const shelters = [];
+    let anyShelter = false;
+    for (let i = 0; i < n; i++) {
+      if (!base.isShelter[i]) continue;
+      const parts = [];
+      let risky = false;
+      agg.forEach((ta, ti) => { const s = shareOf(ta.shelterLostRuns[i], S.runs); if (s > 0) parts.push(`${S.types[ti]} ${pctStr(s)}`); if (s >= 0.2) risky = true; });
+      if (!parts.length) continue;
+      anyShelter = true;
+      let line = `- Shelter ${base.nodes[i]} lost in ${parts.join(", ")} of runs`;
+      if (risky) {
+        let people = 0, beds = 0;
+        for (let k = 0; k < n; k++) { people += base.population[k]; if (k !== i && base.isShelter[k] && !base.closed[k]) beds += base.capacity[k]; }
+        line += " -> line up backup capacity (school, arena) away from it before the season";
+        if (beds < people) line += `: without it the other shelters have ${beds} beds for ${people} people (tents add some), so at least ${people - beds} backup places are needed`;
+      }
+      L.push(line);
+      shelters.push(line.slice(2));
+    }
+    if (!anyShelter) L.push("- No shelter was lost in any run");
+    L.push("", "ROADS MOST OFTEN CLOSED:");
+    const roadTotals = [];
+    for (let r = 0; r < m; r++) { const total = agg.reduce((s, ta) => s + ta.roadClosedRuns[r], 0); if (total > 0) roadTotals.push([total, r]); }
+    roadTotals.sort((x, y) => y[0] - x[0]);
+    const roads = [];
+    for (const [total, r] of roadTotals.slice(0, 5)) {
+      const line = `- ${base.roads[r].id}: closed in ${pctStr(shareOf(total, S.runs * T))} of all runs (${agg.map((ta, ti) => `${S.types[ti]} ${pctStr(shareOf(ta.roadClosedRuns[r], S.runs))}`).join(", ")})`;
+      L.push(line); roads.push(line.slice(2));
+    }
+    if (!roadTotals.length) L.push("- No road was closed in any run");
+    else L.push("  -> These roads are lost most often: harden, raise or clear them first.");
+
+    L.push("", "PRE-DISASTER ACTION PLAN (most vulnerable zones first):");
+    const actions = [];
+    let rankNo = 0, tested = 0;
+    for (const zr of ranking) {
+      const name = base.nodes[zr.node];
+      rankNo++;
+      L.push(`${rankNo}. Zone ${name} (score ${fixed(zr.score, 2)}, worst under ${S.types[zr.worstType]})`);
+      const lines = [], strandedTypes = [], fewTypes = [];
+      let needsEms = false;
+      agg.forEach((ta, ti) => {
+        const z = ta.zones.get(zr.node);
+        if (!z) return;
+        if (shareOf(z.strandedRuns, z.runs) >= 0.2) strandedTypes.push(S.types[ti]);
+        if (shareOf(z.fewExitRuns, z.runs) >= 0.3) fewTypes.push(S.types[ti]);
+        if (z.emsPeople > 0) needsEms = true;
+      });
+      if (strandedTypes.length) lines.push(`Early evacuation: order ${name} out as soon as a ${strandedTypes.join("/")} watch is issued; pre-position EMS, water and supplies there in case it is cut off.`);
+      if (fewTypes.length) lines.push(`Pre-plan one-way outbound operation of ${name}'s exit roads and base EMS inside ${name} during ${fewTypes.join("/")} season.`);
+      if (needsEms && tested < S.whatIfZones && zr.score > 0) {
+        tested++;
+        const vans = Math.max(1, base.emsPerShelter), parts = [];
+        let helps = false;
+        for (let ti = 0; ti < T; ti++) {
+          let comp = 0, str = 0;
+          for (let run = 0; run < S.runs; run++) {
+            const { sc } = withDisaster(base, S.types[ti], runSeed(S.seed, ti, run), S.horizonMin, zr.node, vans);
+            const p = new Planner(sc, popt), res = p.run();
+            comp += res.completionMin;
+            for (const a of adviseZones(sc, p.opt, p, res, false)) str += a.stranded;
+            yield ++work / totalWork;
+          }
+          comp /= S.runs; str /= S.runs;
+          const baseComp = meanOf(agg[ti].completions), baseStr = agg[ti].strandedPeople / S.runs;
+          if (comp < baseComp - 0.5 || str < baseStr - 0.5) helps = true;
+          parts.push(`${S.types[ti]} finish ${fixed(baseComp, 1)} -> ${fixed(comp, 1)} min, stranded ${fixed(baseStr, 1)} -> ${fixed(str, 1)}`);
+        }
+        lines.push(`Tested: ${vans} EMS vans stationed in ${name}: ${parts.join("; ")}.${helps ? " Recommended." : " Little benefit; the limit is elsewhere."}`);
+      }
+      if (strandedTypes.length || fewTypes.length) lines.push(`Long term: a second, hardened access road out of ${name}.`);
+      if (!lines.length) lines.push("Monitor: the plan coped with every simulated disaster here.");
+      for (const x of lines) L.push(`   -> ${x}`);
+      actions.push({ name, score: zr.score, worstType: S.types[zr.worstType], lines });
+    }
+    if (!ranking.length) L.push("- No zones to assess");
+    L.push("", "WORST RUN PER DISASTER TYPE (seed shown; replay it in the viewer):");
+    const worst = [];
+    agg.forEach((ta, ti) => {
+      if (ta.worstRun < 0) return;
+      L.push(`- ${titleCase(S.types[ti])} run ${ta.worstRun + 1} (seed ${ta.worstSeed}): ${ta.worstDescription}; ${ta.worstStranded} people stranded, finish min ${ta.worstCompletion}`);
+      worst.push({ type: S.types[ti], run: ta.worstRun + 1, seed: ta.worstSeed, description: ta.worstDescription, stranded: ta.worstStranded, completion: ta.worstCompletion });
+    });
+    L.push(RULE);
+    return { reportText: L.join("\n"), data: { types: S.types, runs: S.runs, seed: S.seed, horizonMin: S.horizonMin, summary, zones, shelters, roads, actions, worst } };
+  }
+  function simulate(text, name, options, so) {
+    const g = simulateGen(text, name, options, so);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+
   // ---------- main.cpp + report.cpp ----------
   const legArr = (l) => [l.road, l.from, l.to, l.enter, l.exit];
 
@@ -1460,6 +1793,16 @@ const Engine = (() => {
   function solve(text, name, options = {}) {
     const sc = parseScenario(text, name);
     if (options.overrides) Object.assign(sc, options.overrides); // e.g. { carAccess: 1 } for comparisons
+    return solveParsed(sc, options);
+  }
+  // Plans one simulated disaster (same events as the simulator's run with this seed).
+  function solveDisaster(text, name, options, type, seed, horizonMin = 180) {
+    const sc = parseScenario(text, name);
+    if (options.overrides) Object.assign(sc, options.overrides);
+    sc.events = generateDisaster(sc, type, seed, horizonMin).events;
+    return solveParsed(sc, options);
+  }
+  function solveParsed(sc, options) {
     const planner = new Planner(sc, options);
     const res = planner.run();
     const big = Math.floor(INF / 2); // "after every event", as INT_MAX / 8 in main.cpp
@@ -1499,9 +1842,16 @@ const Engine = (() => {
 
   // Rounds to `d` decimals, half to even, matching C++ iostream fixed formatting.
   function fixed(x, d) {
-    const k = Math.pow(10, d), s = x * k, f = Math.floor(s);
-    const r = s - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(s);
-    return (r / k).toFixed(d);
+    // toFixed rounds the exact binary value, like C++, except that exact ties
+    // go up; C++ sends them to the even digit. Detect a true tie from the
+    // exact decimal expansion and truncate when the kept digit is even.
+    const exact = Math.abs(x).toFixed(100), dot = exact.indexOf("."), frac = exact.slice(dot + 1);
+    const rest = frac.slice(d);
+    if (rest[0] === "5" && /^0*$/.test(rest.slice(1))) {
+      const kept = exact.slice(0, dot) + frac.slice(0, d);
+      if (Number(kept[kept.length - 1]) % 2 === 0) return (x < 0 ? "-" : "") + exact.slice(0, dot) + (d ? "." + frac.slice(0, d) : "");
+    }
+    return x.toFixed(d);
   }
 
   function report(sc, planner, plan, before, after, advice) {
@@ -1684,7 +2034,7 @@ const Engine = (() => {
     return L.join("\n");
   }
 
-  return { parseScenario, parseCondition, Planner, analyzeNetwork, solve };
+  return { parseScenario, parseCondition, Planner, analyzeNetwork, solve, solveDisaster, simulate, simulateGen, DISASTER_TYPES };
 })();
 /*ENGINE-END*/
 
@@ -2494,7 +2844,8 @@ function updateHud(waiting, emsWaiting) {
     if (view.sheltered[m] - view.emsDone[m] >= view.total - view.emsTotal - 0.5 && view.emsDone[m] < view.emsTotal)
       parts.push("All car evacuees are safe; the remaining time is EMS vans shuttling the people without cars. The fleet size, not the roads, now sets the finish time.");
   }
-  const strandedPeople = plan.stranded.reduce((s, c) => s + c.people, 0) + plan.emsLeft.reduce((s, r) => s + r.people, 0);
+  const strandedPeople = plan.stranded.reduce((s, c) => s + c.people, 0) + plan.emsLeft.reduce((s, r) => s + r.people, 0) +
+    plan.emsTrips.reduce((s, x) => s + (x.shelter < 0 ? x.people : 0), 0);
   if (strandedPeople && t >= plan.completionMin) parts.push(`<span style="color:var(--bad)">${strandedPeople} people could not be reached: see the report for why.</span>`);
   $("narr").innerHTML = parts.join("<br>");
 
@@ -2651,6 +3002,87 @@ function buildResults() {
   $("resultsTable").innerHTML = html + "</tbody>";
 }
 
+// ---------- disaster simulator ----------
+const ICON = { wildfire: "🔥", flood: "🌊", hurricane: "🌀" };
+function currentName() {
+  const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
+    "Stress test (closures, new residents)": "stress.txt", "Town generator sample (input.txt)": "input.txt" };
+  return names[$("preset").value] || "custom.txt";
+}
+let simBusy = false, lastSim = null;
+async function runSimulation() {
+  if (simBusy) return;
+  const types = [...document.querySelectorAll(".simType:checked")].map((c) => c.value);
+  if (!types.length) { $("simStatus").textContent = "Pick at least one disaster type."; return; }
+  const runs = +$("simRuns").value, seed = Math.max(0, Math.floor(+$("simSeed").value || 0));
+  const opts = { foresight: $("optForesight").checked, bpr: $("optBpr").checked };
+  simBusy = true; $("simRun").disabled = true;
+  const t0 = performance.now();
+  try {
+    const g = Engine.simulateGen($("scenarioText").value, currentName(), opts, { runs, seed, types });
+    let r;
+    for (;;) {
+      const slice = performance.now();
+      do { r = g.next(); } while (!r.done && performance.now() - slice < 40);
+      const frac = r.done ? 1 : r.value;
+      $("simBar").style.width = `${Math.round(frac * 100)}%`;
+      $("simStatus").textContent = r.done ? "" : `Simulating… ${Math.round(frac * 100)}%`;
+      if (r.done) break;
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    lastSim = { ...r.value, text: $("scenarioText").value, name: currentName(), opts };
+    $("simStatus").textContent = `${runs * types.length} disasters planned in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+    renderSimulation(lastSim);
+  } catch (e) {
+    $("simStatus").textContent = "Simulation failed: " + e.message;
+  }
+  simBusy = false; $("simRun").disabled = false;
+}
+
+function heatCell(share, label) {
+  const pct = Math.round(share * 100);
+  return `<td class="cell" style="background:color-mix(in srgb, var(--bad) ${Math.round(share * 55)}%, transparent)">${label ?? pct + "%"}</td>`;
+}
+function renderSimulation(sim) {
+  const d = sim.data;
+  const cards = d.summary.map((s, i) => {
+    const w = d.worst.find((x) => x.type === s.type);
+    return `<div class="card type-card"><h4>${ICON[s.type]} ${s.type[0].toUpperCase() + s.type.slice(1)}</h4>
+      <div class="big">${Math.round(s.strandedShare * 100)}%</div><div class="muted">of runs strand someone (mean ${s.strandedMean.toFixed(1)} people)</div>
+      <div class="muted" style="margin-top:6px">Finish: mean ${s.finishMean.toFixed(1)} min, 90% by min ${s.finishP90}<br>${s.roadsClosed.toFixed(1)} roads closed, ${s.sheltersLost.toFixed(1)} shelters lost per run</div>
+      ${w ? `<button style="margin-top:10px" data-replay="${s.type}|${w.seed}|${w.run}">▶ Replay worst run (#${w.run})</button>` : ""}</div>`;
+  }).join("");
+  const head = `<tr><th rowspan="2">Zone</th><th rowspan="2" class="num">Score</th>${d.types.map((t) => `<th colspan="3" style="text-align:center">${ICON[t]} ${t}</th>`).join("")}</tr>
+    <tr>${d.types.map(() => `<th class="sub">stranded</th><th class="sub">≤1 exit</th><th class="sub">90% done</th>`).join("")}</tr>`;
+  const rows = d.zones.map((z) => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.score.toFixed(2)}</td>${z.perType.map((p) => p
+    ? heatCell(p.stranded) + heatCell(p.few) + `<td class="cell">${p.finish >= 0 ? p.finish : "—"}</td>` : `<td class="cell" colspan="3">—</td>`).join("")}</tr>`).join("");
+  const plan = d.actions.map((a) => `<li><b>Zone ${esc(a.name)}</b> <span class="risk ${a.score >= 0.5 ? "HIGH" : a.score >= 0.2 ? "MEDIUM" : "LOW"}">score ${a.score.toFixed(2)}</span> <span style="color:var(--ink-3);font-size:.85rem">worst under ${ICON[a.worstType]} ${a.worstType}</span>
+    <ul>${a.lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></li>`).join("");
+  $("simOut").innerHTML = `
+    <h3>Results by disaster type</h3><div class="grid g3">${cards}</div>
+    <h3>Zone vulnerability</h3>
+    <p style="font-size:.88rem;color:var(--ink-2);margin:0 0 8px">Share of runs in which the zone had people stranded, or was cut down to one exit route or none, and the minute by which 90% of runs had its last resident safe. Score = 0.5 × stranded + 0.3 × few exits + 0.2 × rated HIGH, under the zone's worst disaster type.</p>
+    <div class="tablewrap"><table class="vuln">${head}${rows}</table></div>
+    <h3>Pre-disaster action plan</h3>
+    <div class="card"><ol class="plan-list">${plan || "<li>No zones to assess.</li>"}</ol></div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h4>Shelters at risk</h4><ul>${d.shelters.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>No shelter was lost in any run.</li>"}</ul></div>
+      <div class="card"><h4>Roads most often closed</h4><ul>${d.roads.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>No road was closed in any run.</li>"}</ul>${d.roads.length ? `<p style="font-size:.85rem;color:var(--ink-2);margin:6px 0 0">Harden, raise or clear these first.</p>` : ""}</div>
+    </div>
+    <details style="margin-top:14px"><summary>Full simulation report (same text as <code>evac --simulate</code>)</summary><pre style="margin-top:8px;max-height:420px">${esc(sim.reportText)}</pre></details>`;
+  $("simOut").querySelectorAll("[data-replay]").forEach((b) => (b.onclick = () => {
+    const [type, seed, run] = b.dataset.replay.split("|");
+    try {
+      const p = Engine.solveDisaster(sim.text, sim.name, sim.opts, type, +seed, d.horizonMin);
+      setPlan(p);
+      const w = d.worst.find((x) => x.type === type);
+      $("err").style.color = "var(--ink-2)";
+      $("err").textContent = `Showing simulated ${type} run #${run} (seed ${seed}): ${w ? w.description : ""}. Press Run planner to return to the scenario.`;
+      document.getElementById("viewer").scrollIntoView({ behavior: "smooth" });
+    } catch (e) { $("simStatus").textContent = "Replay failed: " + e.message; }
+  }));
+}
+
 // ---------- wiring ----------
 function init() {
   const sel = $("preset");
@@ -2659,7 +3091,8 @@ function init() {
   $("scenarioText").value = PRESETS["Dynamic scenario (Appendix A.2)"];
   sel.value = "Dynamic scenario (Appendix A.2)";
   $("scenarioText").addEventListener("input", () => { sel.value = "Custom (edit the text)"; });
-  $("runBtn").onclick = runPlanner;
+  $("runBtn").onclick = () => { $("err").style.color = ""; runPlanner(); };
+  $("simRun").onclick = runSimulation;
   for (const id of ["optForesight", "optBpr"]) $(id).onchange = runPlanner;
   $("playBtn").onclick = () => {
     if (t >= view.endT) t = 0;

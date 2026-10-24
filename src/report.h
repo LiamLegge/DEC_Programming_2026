@@ -1,0 +1,21 @@
+// report.h - Writes the evacuation routing report (.txt).
+#pragma once
+
+#include <ostream>
+
+#include "maxflow.h"
+#include "model.h"
+#include "planner.h"
+
+// Everything the report needs, gathered after planning.
+struct ReportInput {
+    const Scenario& sc;
+    const PlannerOptions& opt;
+    const Planner& planner;
+    const PlanResult& plan;
+    const FlowAnalysis& before;  // network at t = 0
+    const FlowAnalysis& after;   // network once every event has happened
+    bool hasEvents;
+};
+
+void writeReport(std::ostream& out, const ReportInput& in);

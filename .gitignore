@@ -1,0 +1,3 @@
+build/
+*.exe
+scenarios/*_report.txt

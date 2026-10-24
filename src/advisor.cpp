@@ -11,18 +11,21 @@
 
 namespace {
 
+// Thresholds shared by the explanatory risk rating below.
 const double CRITICAL_SHARE = 0.9;  // a zone finishing in the last 10% of the plan is on the critical path
 const double LONG_WAIT_MIN = 10;    // cars waiting this long on average for road space are congested
 const double SLOW_CLEARANCE_MIN = 30;  // a zone needing longer than this alone has weak exit roads
 
 struct ZoneStats {
+    // Totals and timing data accumulated from each transport mode for one origin.
     long long people = 0, cars = 0, emsPeople = 0, stranded = 0;
     int carsDone = -1, emsDone = -1;
     double waitSum = 0;
     long long waitCars = 0;
 };
 
-// Per-zone outcomes of a plan, keyed by origin node.
+// Combines committed, stranded, and pending EMS people into one entry per
+// origin zone so the advice reflects every resident, not just completed trips.
 std::map<int, ZoneStats> zoneStats(const PlanResult& plan) {
     std::map<int, ZoneStats> z;
     for (const Convoy& c : plan.committed) {
@@ -56,7 +59,7 @@ std::map<int, ZoneStats> zoneStats(const PlanResult& plan) {
     return z;
 }
 
-// Minutes in which any road touching `node` carried traffic both ways.
+// Counts road-minutes adjacent to a zone where both directions were used.
 int twoWayMinutesAt(const Scenario& sc, const Planner& p, int node) {
     int minutes = 0;
     for (size_t r = 0; r < sc.roads.size(); ++r) {
@@ -69,6 +72,8 @@ int twoWayMinutesAt(const Scenario& sc, const Planner& p, int node) {
 }
 
 std::string exitRoads(const Scenario& sc, int node, const std::vector<double>& factor) {
+    // List usable incident roads for recommendation text; this is descriptive
+    // and does not attempt to name every full route to a shelter.
     std::string s;
     for (size_t r = 0; r < sc.roads.size(); ++r)
         if ((sc.roads[r].a == node || sc.roads[r].b == node) && factor[r] > 0) s += (s.empty() ? "" : ", ") + sc.roads[r].id;
@@ -90,6 +95,7 @@ std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& op
         openEnd.push_back(planner.shelterOpenAt(i, AFTER));
     }
 
+    // Compare the starting network with the network after all recorded events.
     std::map<int, ZoneStats> stats = zoneStats(plan);
     int latest = -1, secondLatest = -1;  // finish times, for the early-evacuation estimate
     for (const auto& [node, s] : stats) {
@@ -106,6 +112,8 @@ std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& op
         a.cars = s.cars;
         a.emsPeople = s.emsPeople;
         a.stranded = s.stranded;
+        // Unit-capacity max-flow counts edge-disjoint exits; weighted flow
+        // estimates how long this zone's cars would take if routed alone.
         a.exits = static_cast<int>(std::lround(zoneExitFlow(sc, factor0, open0, node, true)));
         a.exitsAfter = static_cast<int>(std::lround(zoneExitFlow(sc, factorEnd, openEnd, node, true)));
         a.soloFlowVehHr = zoneExitFlow(sc, factor0, open0, node, false);
@@ -149,11 +157,14 @@ std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& op
             os << "its roads alone need " << std::lround(clearance) << " min to clear its " << a.cars << " cars";
             a.reasons.push_back(os.str());
         }
+        // Risk is an explainable rule-based category, not a learned probability.
         bool high = s.stranded > 0 || fewestExits <= 1 || critical;
         bool medium = fewestExits == 2 || a.meanCarWaitMin >= LONG_WAIT_MIN || clearance > SLOW_CLEARANCE_MIN;
         a.risk = high ? "HIGH" : medium ? "MEDIUM" : "LOW";
 
         // ---- What-if: EMS vans stationed in the zone ----
+        // Run a second plan only when extra local vans are relevant and the
+        // zone still has a route; otherwise the what-if cannot answer the question.
         if (whatIf && (high || medium) && s.emsPeople > 0 && fewestExits > 0) {
             Scenario alt = sc;
             a.stationVans = std::max(1, sc.emsPerShelter);
@@ -210,6 +221,7 @@ std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& op
         out.push_back(a);
     }
 
+    // Show the highest-risk zones first; among ties prioritize slower-clearing zones.
     auto rank = [](const std::string& r) { return r == "HIGH" ? 0 : r == "MEDIUM" ? 1 : 2; };
     std::stable_sort(out.begin(), out.end(), [&](const ZoneAdvice& x, const ZoneAdvice& y) {
         if (rank(x.risk) != rank(y.risk)) return rank(x.risk) < rank(y.risk);

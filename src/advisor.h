@@ -16,8 +16,11 @@
 #include "planner.h"
 
 struct ZoneAdvice {
+    // Plan outcomes attributed to this origin zone.
     int node = -1;
     long long people = 0, cars = 0, emsPeople = 0, stranded = 0;
+
+    // Network resilience and observed plan performance.
     int exits = 0;            // edge-disjoint routes to an open shelter, t = 0 network
     int exitsAfter = 0;       // the same after every event
     double soloFlowVehHr = 0; // most cars per hour this zone alone can send to shelters
@@ -28,12 +31,15 @@ struct ZoneAdvice {
     std::string risk;         // "HIGH", "MEDIUM" or "LOW"
     std::vector<std::string> reasons;
     std::vector<std::string> actions;
+
     // What-if: extra EMS vans based in this zone from the start (0 = not tried).
     int stationVans = 0;
     int whatIfCompletionMin = -1, whatIfEmsDoneMin = -1, whatIfTwoWayMinutes = -1;
     long long whatIfStranded = -1;
 };
 
-// whatIf = false skips the re-planning tests (used by the disaster simulator).
+// Builds per-zone risk explanations and practical recommendations from one
+// completed plan. `whatIf = false` skips the extra planner runs used to test
+// whether pre-positioning EMS vans would help (used by disaster simulations).
 std::vector<ZoneAdvice> adviseZones(const Scenario& sc, const PlannerOptions& opt, const Planner& planner,
                                     const PlanResult& plan, bool whatIf = true);

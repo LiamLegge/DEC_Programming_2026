@@ -4,6 +4,9 @@
 // Time is split into 1-minute slots. In any minute a road carries traffic
 // either one way, getting its full capacity, or both ways, with each
 // direction limited to half (the halves always add up to the full slot).
+// Node and road fields are indices into the Scenario; all times are minutes
+// from the start of the evacuation, and capacities count vehicles or people
+// as indicated by each field.
 //
 // Residents are split into car drivers and people who need an EMS pickup.
 // EMS is planned first (it has priority on the roads): the van that frees up
@@ -30,21 +33,22 @@ struct PlannerOptions {
     bool foresight = false;       // plan with all future events known from t = 0
     bool bpr = false;             // slow roads down as they fill (BPR curve)
     int horizonMin = 7 * 24 * 60; // give up on trips that cannot finish within this
-    double bprAlpha = 0.15;
-    double bprBeta = 4.0;
+    double bprAlpha = 0.15;       // coefficient in the BPR congestion formula
+    double bprBeta = 4.0;          // exponent in the BPR congestion formula
     const RiskModel* risk = nullptr;  // risk-aware mode: penalties learned from simulated disasters
 };
 
-// One road traversal.
+// A group's traversal of one road in one direction during a time interval.
 struct Leg {
-    int road = -1;
+    int road = -1;            // index of the physical, undirected road
     int from = -1, to = -1;  // node ids, in travel direction
     int enter = 0;           // minute the vehicle(s) enter the road
     int exit = 0;            // minute they reach `to`
 };
 
-// A group of cars that travel together. While pending it waits at `node`
-// from minute `ready`; once committed it has a full path to `shelter`.
+// A group of cars that travel together. Pending groups wait at `node` from
+// `ready`; committed groups have a planned route to `shelter`. The origin and
+// start fields remain the original pickup location/time after replanning.
 struct Convoy {
     int origin = -1;          // node the people started at
     int start = 0;            // minute they became ready at the origin
@@ -58,13 +62,14 @@ struct Convoy {
     int arrival = -1;         // minute of arrival at the shelter
 };
 
-// One EMS van, based at a shelter.
+// One EMS van, based at a shelter or explicitly stationed node.
 struct EmsVehicle {
     int home = -1;            // shelter node it starts at
     int number = 0;           // 1, 2, ... within its home shelter
 };
 
-// People at one node waiting for an EMS pickup.
+// People at one node waiting for an EMS pickup. Blocked requests are retried
+// when a later event could make a shelter reachable.
 struct EmsRequest {
     int node = -1;
     int ready = 0;            // minute they are ready (0, or a population event's time)
@@ -72,7 +77,9 @@ struct EmsRequest {
     bool blocked = false;     // no shelter reachable from here (retried after events)
 };
 
-// One EMS run: drive empty to a pickup, load, drive loaded to a shelter.
+// One EMS run: travel empty to a pickup, load passengers, then travel to a
+// shelter. If an event interrupts the loaded leg, node/ready track the
+// passengers' current location and earliest time they can be re-routed.
 struct EmsTrip {
     int vehicle = -1;
     int request = -1;           // index of the EmsRequest served
@@ -93,13 +100,14 @@ struct EmsTrip {
 };
 
 struct EventLog {
-    int time = 0;
+    int time = 0;                 // event time in minutes after evacuation start
     std::string text;
     long long vehiclesReplanned = 0;  // cars whose unstarted legs were re-planned
     long long emsTripsReplanned = 0;  // EMS runs cut short and re-planned
 };
 
 struct PlanResult {
+    // Final categorized groups, vehicle trips, and counts produced by run().
     std::vector<Convoy> committed;    // car groups with a complete trip to a shelter
     std::vector<Convoy> stranded;     // car groups the planner could not place
     std::vector<EmsVehicle> emsVehicles;
@@ -126,8 +134,10 @@ public:
     // Runs the full evacuation (including events) and returns the plan.
     PlanResult run();
 
-    // --- Queries used by the report, valid after run() ---
+    // --- Queries used by the report; use after run() to inspect reservations
+    // and the final condition schedules. ---
     int channelCount() const { return static_cast<int>(usage_.size()); }
+    // Each physical road has two channels: 2*road is a->b and 2*road+1 is b->a.
     int channelOf(int road, int fromNode) const { return 2 * road + dirOf(road, fromNode); }
     static int roadOfChannel(int ch) { return ch / 2; }
     int slotCapacity(int road, int t) const;      // road's full capacity in minute t
@@ -140,6 +150,8 @@ public:
     const std::vector<std::pair<int, double>>& schedule(int road) const { return sched_[road]; }
 
 private:
+    // Best route found by earliestPath. Cost may include risk preferences;
+    // arrival always remains the physical time at the destination.
     struct Path {
         int arrival = -1;
         int target = -1;
@@ -150,36 +162,47 @@ private:
     using PenaltyFn = std::function<double(int node)>;
 
     int dirOf(int road, int fromNode) const { return fromNode == sc_.roads[road].a ? 0 : 1; }
+    // Capacity available to one direction when traffic also uses the reverse
+    // direction, and the remaining slots after existing reservations.
     int halfSlot(int road, int dir, int t) const;
     int freeSlots(int road, int from, int t) const;
+    // Finds the next minute with a free vehicle slot, accounting for road
+    // schedules, direction sharing, and traffic already reserved by the plan.
     int earliestEntry(int road, int from, int t) const;
+    // Travel duration at a departure time (including BPR congestion if enabled).
     int travelTime(int road, int ch, int t) const;
+    // Finds a time/capacity-feasible route to any target accepted by isTarget.
     bool earliestPath(int from, int ready, const TargetFn& isTarget, Path& best,
                       const PenaltyFn& targetPenalty = nullptr, double maxBonus = 0) const;
+    // Risk-aware adjustments affect route/shelter preference, not capacity.
     double roadPenalty(int road) const;
     double shelterPenalty(int node) const;
     double zoneBonus(int node) const;
+    // Add or remove a route's vehicle reservations; sign=-1 rolls back a route.
     void reserve(const std::vector<Leg>& legs, long long vehicles, int sign = 1);
     // Places left at a shelter: its beds plus the tents already pitched there.
     long long shelterRoom(int shelter) const {
         return sc_.shelterCapacity[shelter] + shelterTents_[shelter] * sc_.tentCapacity - shelterUsed_[shelter];
     }
 
-    // Cars
+    // Cars: determine how many vehicles fit, account for their people/tents,
+    // commit a route, and repeatedly plan the best available convoy.
     long long vehiclesShelterAccepts(int shelter, const Convoy& c) const;
     static long long peopleFor(const Convoy& c, long long vehicles);
     static long long tentsFor(const Convoy& c, long long vehicles);
     void commit(size_t pendingIdx, const Path& p);
     void planCars();
 
-    // EMS
+    // EMS: accept new arrivals, apportion tent cars, dispatch vans, and share
+    // constrained shelter places during each planning round.
     bool addPopulation(int node, int t, long long people);
     void assignInitialTents();
     void planEms();
     void shareShelterPlaces(int t);
     void planRound(int t);
 
-    // Events
+    // Events: apply condition/population changes and release trips whose
+    // unstarted legs must be reconsidered after the change.
     void applyEvent(const Event& ev, int t, std::vector<std::string>& notes);
     long long releaseFrom(int t, long long& emsReleased);
 

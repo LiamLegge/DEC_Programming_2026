@@ -12,6 +12,7 @@
 #include "advisor.h"
 
 uint32_t Rng::next() {
+    // Mulberry32 step; unsigned 32-bit overflow is part of the algorithm.
     a_ += 0x6D2B79F5u;
     uint32_t t = a_;
     t = (t ^ (t >> 15)) * (t | 1u);
@@ -20,6 +21,8 @@ uint32_t Rng::next() {
 }
 
 uint32_t runSeed(uint32_t seed, int type, int run) {
+    // Mix the base seed with type and run indices so each pair has its own
+    // repeatable stream without relying on iteration order elsewhere.
     uint32_t h = seed;
     h = (h ^ static_cast<uint32_t>(type + 1)) * 0x85EBCA6Bu;
     h = (h ^ static_cast<uint32_t>(run + 1)) * 0xC2B2AE35u;
@@ -31,6 +34,7 @@ namespace {
 const char* RULE = "==================================================";
 
 // Free-flow travel time from src to every node over all roads; -1 if unreachable.
+// This defines the simulator's network distance even when coordinates are absent.
 std::vector<int> travelFrom(const Scenario& sc, int src) {
     const int n = static_cast<int>(sc.nodes.size());
     std::vector<int> dist(n, -1);
@@ -90,12 +94,15 @@ double mean(const std::vector<int>& v) {
 }
 
 struct ZoneAgg {
+    // Per-zone run counts and outcomes for one disaster type.
     int runs = 0, high = 0, strandedRuns = 0, fewExitRuns = 0;
     long long strandedPeople = 0, emsPeople = 0;
     std::vector<int> finishes;
 };
 
 struct TypeAgg {
+    // Per-disaster-type totals, plus enough detail to report worst runs and
+    // count which individual roads/shelters failed.
     std::map<int, ZoneAgg> zones;
     std::vector<int> completions;
     long long strandedPeople = 0, roadsClosed = 0, sheltersLost = 0;
@@ -112,6 +119,8 @@ struct TypeAgg {
 // with `vans` extra EMS vans based in `zone`.
 std::pair<double, double> stationedWhatIf(const Scenario& base, const PlannerOptions& opt, const SimOptions& so,
                                           int typeIdx, int zone, int vans) {
+    // Reuse exactly the same generated seeds as the baseline to make this a
+    // paired comparison of the extra-vans recommendation.
     double completion = 0, stranded = 0;
     for (int run = 0; run < so.runs; ++run) {
         Scenario sc = base;
@@ -137,6 +146,8 @@ std::vector<Event> generateDisaster(const Scenario& base, const std::string& typ
     std::vector<int> dist = travelFrom(base, epi);
     int maxD = 1;
     for (int d : dist) maxD = std::max(maxD, d);
+    // Normalize shortest-path travel times to [0,1]. Unreachable nodes are
+    // placed at the far edge of the synthetic disaster front.
     auto norm = [&](int i) { return dist[i] < 0 ? 1.0 : static_cast<double>(dist[i]) / maxD; };
     auto at = [](double t) { return static_cast<int>(std::floor(std::max(0.0, t))); };
 
@@ -146,6 +157,8 @@ std::vector<Event> generateDisaster(const Scenario& base, const std::string& typ
     const double H = horizonMin;
     std::ostringstream os;
 
+    // Each template samples parameters once, then turns each road/shelter's
+    // exposure into timed condition-change events.
     if (type == "wildfire") {
         // A front grows from the epicentre until it is contained; smoke runs ahead of it.
         double r0 = rng.uniform(0.0, 0.1), speed = rng.uniform(0.003, 0.01), smoke = rng.uniform(0.1, 0.2);
@@ -199,7 +212,8 @@ std::vector<Event> generateDisaster(const Scenario& base, const std::string& typ
     }
     description = os.str();
 
-    // A road only ever gets worse: keep each hit that lowers its capacity.
+    // A road only ever gets worse in these templates. Sort its candidate hits
+    // and emit an event only when capacity falls below its current condition.
     std::vector<Event> events;
     for (int r = 0; r < m; ++r) {
         std::sort(hits[r].begin(), hits[r].end(), [](const Hit& x, const Hit& y) {
@@ -238,6 +252,8 @@ void simulateDisasters(const Scenario& input, const PlannerOptions& opt, const S
     const int m = static_cast<int>(base.roads.size());
     const int T = static_cast<int>(so.types.size());
 
+    // The scenario's hand-authored events are replaced by a fresh generated
+    // disaster on every run; aggregate plan and zone outcomes by type.
     std::vector<TypeAgg> agg(T);
     for (int ti = 0; ti < T; ++ti) {
         TypeAgg& ta = agg[ti];
@@ -287,6 +303,8 @@ void simulateDisasters(const Scenario& input, const PlannerOptions& opt, const S
     }
 
     // ---- Zone vulnerability score: the worst disaster type for each zone ----
+    // Use the worst type rather than averaging unlike hazards, then rank zones
+    // so the action plan starts with the most exposed communities.
     struct ZoneRank { int node; double score; int worstType; };
     std::vector<ZoneRank> ranking;
     std::vector<int> zoneIds;
@@ -309,6 +327,8 @@ void simulateDisasters(const Scenario& input, const PlannerOptions& opt, const S
     std::stable_sort(ranking.begin(), ranking.end(), [](const ZoneRank& x, const ZoneRank& y) { return x.score > y.score; });
 
     // ---- Report ----
+    // Summaries below use the same denominators (runs per type) so reported
+    // percentages and means can be compared directly.
     out << RULE << "\nDEC 2026 DISASTER SIMULATION REPORT\n" << RULE << "\n";
     out << "SCENARIO: " << base.name << " (base network; its own events are replaced by simulated disasters)\n";
     out << "RUNS: " << so.runs << " per disaster type, seed " << so.seed << ", disasters act up to min " << so.horizonMin

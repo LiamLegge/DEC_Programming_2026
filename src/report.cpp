@@ -15,6 +15,7 @@ namespace {
 const double CRITICAL_UTILIZATION = 0.90;  // peak hourly use at or above this is "critical"
 const char* RULE = "==================================================";
 
+// Render a fraction as a percentage with one decimal place.
 std::string pct(double x) {
     std::ostringstream os;
     os << std::fixed << std::setprecision(1) << 100.0 * x << "%";
@@ -63,6 +64,8 @@ std::vector<ChannelStats> channelStats(const ReportInput& in) {
         ChannelStats& cs = out[ch];
         cs.name = ch % 2 == 0 ? sc.nodes[road.a] + "->" + sc.nodes[road.b] : sc.nodes[road.b] + "->" + sc.nodes[road.a];
 
+        // Include 60 trailing minutes so the final departures are represented
+        // in a complete rolling window, even when no later vehicles depart.
         int len = p.usageLength(ch);
         if (len == 0) continue;
         // Prefix sums of vehicles entering and effective capacity, for 60-minute windows.
@@ -93,7 +96,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     const PlanResult& plan = in.plan;
     const int n = static_cast<int>(sc.nodes.size());
 
-    // Head counts. zoneTotal is everyone who started at (or was added to) a node.
+    // Reconcile people across car, EMS, in-place, and unresolved outcomes.
+    // zoneTotal includes original residents and any population added by events.
     long long byCar = 0, inPlace = 0, byEms = 0, carsLeft = 0, emsLeft = 0, aboard = 0;
     std::vector<long long> zoneTotal(n, 0), emsPicked(n, 0), emsWaiting(n, 0);
     for (const Convoy& c : plan.committed) {
@@ -111,6 +115,7 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     const long long remaining = carsLeft + emsLeft + aboard;
     long long emsNeeded = byEms + aboard + emsLeft;
 
+    // Precompute consistency checks shown later in the capacity section.
     std::vector<ChannelStats> stats = channelStats(in);
     int overloadedRoads = 0, closedViolations = 0;
     for (const ChannelStats& cs : stats) overloadedRoads += cs.overloadedMinutes > 0;
@@ -124,6 +129,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     for (int i = 0; i < n; ++i) shelterOver |= plan.shelterUsed[i] > shelterPlaces(sc, plan, i);
 
     // ---------------- Header ----------------
+    // Summarize the scenario, key assumptions, outcome, and lower-bound
+    // comparison before listing individual assignments.
     out << RULE << "\nDEC 2026 EVACUATION ROUTING REPORT\n" << RULE << "\n";
     out << "SCENARIO: " << sc.name << "\n";
     out << "PLANNING MODE: "
@@ -177,6 +184,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         << byEms << " by EMS, " << inPlace << " sheltered in place)\n\n";
 
     // ---------------- Car assignments ----------------
+    // Combine convoys with the same origin, shelter, and route into compact
+    // departure/arrival ranges for the human-readable report.
     out << "CAR EVACUATION ASSIGNMENTS:\n";
     using Key = std::tuple<int, int, std::string>;  // origin, shelter, route
     struct Group { long long vehicles = 0, people = 0, tents = 0; int dep0 = 1 << 30, dep1 = -1, arr0 = 1 << 30, arr1 = -1; bool inPlace = false; };
@@ -211,6 +220,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "\n";
 
     // ---------------- EMS ----------------
+    // Show pickup success by zone, then each van's ordered runs and any
+    // passengers who remain aboard because a shelter could not be reached.
     out << "EMS PICKUPS:\n";
     for (int i = 0; i < n; ++i) {
         if (emsPicked[i] + emsWaiting[i] == 0) continue;
@@ -252,6 +263,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     }
 
     // ---------------- Capacity analysis ----------------
+    // Report per-direction road usage and shelter bed/tent occupancy, alongside
+    // checks against the exact reservations maintained by the planner.
     out << "CAPACITY ANALYSIS:\n";
     const ChannelStats* peak = nullptr;
     for (const ChannelStats& cs : stats)
@@ -284,6 +297,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "- Shelter capacities respected: " << (shelterOver ? "NO" : "Yes") << "\n\n";
 
     // ---------------- Critical roads ----------------
+    // Distinguish actual capacity violations from roads that are merely near
+    // saturation, then include the network min-cut as a structural bottleneck.
     out << "CRITICAL / OVERLOADED ROADS:\n";
     bool any = false;
     for (const ChannelStats& cs : stats) {
@@ -309,6 +324,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "\n";
 
     // ---------------- Remaining ----------------
+    // Explain unresolved groups using the final shelter room and reachability
+    // analysis, rather than reporting only a total count.
     out << "REMAINING UNEVACUATED: " << remaining << " people\n";
     long long room = 0;
     for (int i = 0; i < n; ++i)
@@ -336,6 +353,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "\n";
 
     // ---------------- Preventative measures ----------------
+    // The advisor's zone ranking and actions are included alongside any
+    // network-wide shortfall that cannot be solved by rerouting.
     out << "PREVENTATIVE MEASURES (vulnerable zones and actions to take before the next emergency):\n";
     if (plan.shortfall) {
         long long beds = 0, people = 0;
@@ -369,6 +388,8 @@ void writeReport(std::ostream& out, const ReportInput& in) {
     out << "\n";
 
     // ---------------- Assumptions ----------------
+    // Keep the model's simplifications visible so report consumers can
+    // interpret the plan and its estimates appropriately.
     out << "MODEL ASSUMPTIONS:\n";
     out << "- Everyone is alerted at t=0 by phone and reports their situation in the app; riders and drivers\n"
            "  with spare seats are matched, so every car leaves full at " << sc.occupancy << " people.\n";
@@ -402,6 +423,7 @@ void writeReport(std::ostream& out, const ReportInput& in) {
 
 namespace {
 
+// Escape a string for JSON, including quotes, backslashes, and control bytes.
 std::string jsonStr(const std::string& s) {
     std::string out = "\"";
     for (char c : s) {
@@ -414,6 +436,7 @@ std::string jsonStr(const std::string& s) {
 }
 
 void jsonLegs(std::ostream& out, const std::vector<Leg>& legs) {
+    // Each leg is serialized as [road, from, to, enterMinute, exitMinute].
     out << "[";
     for (size_t k = 0; k < legs.size(); ++k) {
         const Leg& l = legs[k];
@@ -430,6 +453,8 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     const int n = static_cast<int>(sc.nodes.size());
     auto sep = [](size_t i) { return i ? "," : ""; };
 
+    // The viewer consumes compact, indexed entities; all node references in
+    // this JSON match the Scenario's node indices.
     out << "{\n\"source\":\"cpp\",\"scenario\":" << jsonStr(sc.name) << ",\"occupancy\":" << sc.occupancy
         << ",\"carAccess\":" << sc.carAccess << ",\"ems\":{\"perShelter\":" << sc.emsPerShelter
         << ",\"capacity\":" << sc.emsCapacity << ",\"loadMin\":" << sc.emsLoadMin << "}"
@@ -438,6 +463,7 @@ void writeJson(std::ostream& out, const ReportInput& in) {
         << ",\"options\":{\"foresight\":" << (in.opt.foresight ? "true" : "false")
         << ",\"bpr\":" << (in.opt.bpr ? "true" : "false") << "},\n";
 
+    // Network geometry and changing road conditions support map rendering.
     out << "\"nodes\":[";
     for (int i = 0; i < n; ++i) {
         int closed = in.planner.shelterClosedFrom(i);
@@ -457,6 +483,8 @@ void writeJson(std::ostream& out, const ReportInput& in) {
         for (size_t k = 0; k < s.size(); ++k) out << sep(k) << "[" << s[k].first << "," << s[k].second << "]";
         out << "]}";
     }
+    // Plan outcomes include assignments, incomplete evacuations, and EMS state
+    // so the viewer can animate both vehicles and people still waiting.
     out << "],\n\"events\":[";
     for (size_t i = 0; i < plan.events.size(); ++i)
         out << sep(i) << "{\"time\":" << plan.events[i].time << ",\"text\":" << jsonStr(plan.events[i].text)
@@ -493,6 +521,7 @@ void writeJson(std::ostream& out, const ReportInput& in) {
     for (size_t i = 0; i < plan.emsLeft.size(); ++i)
         out << sep(i) << "{\"node\":" << plan.emsLeft[i].node << ",\"ready\":" << plan.emsLeft[i].ready
             << ",\"people\":" << plan.emsLeft[i].people << "}";
+    // Advice retains explanatory text as well as measured values for tooltips.
     out << "],\n\"advice\":[";
     for (size_t i = 0; i < in.advice.size(); ++i) {
         const ZoneAdvice& a = in.advice[i];

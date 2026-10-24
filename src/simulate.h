@@ -26,7 +26,8 @@ struct SimOptions {
     int whatIfZones = 3;           // top zones whose "station EMS vans" action is tested
 };
 
-// mulberry32: a small deterministic generator, mirrored bit-for-bit in the viewer.
+// Mulberry32: a small deterministic generator, mirrored bit-for-bit in the
+// viewer so identical seeds produce identical simulated events.
 class Rng {
 public:
     explicit Rng(uint32_t seed) : a_(seed) {}
@@ -38,7 +39,7 @@ private:
     uint32_t a_;
 };
 
-// Seed for run `run` of disaster type number `type`.
+// Derives an independent deterministic seed for one type/run pair.
 uint32_t runSeed(uint32_t seed, int type, int run);
 
 // Timed events for one randomized disaster on the base network, sorted by

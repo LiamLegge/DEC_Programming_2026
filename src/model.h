@@ -17,7 +17,8 @@ enum class EventType {
     PopulationChange  // additional residents appear at a node and must evacuate
 };
 
-// One undirected road between two nodes.
+// One undirected road between two nodes. The planner handles direction when it
+// reserves capacity; the scenario stores each physical road only once.
 struct Road {
     std::string id;           // as written in the input, e.g. "A-C"
     int a = -1, b = -1;       // node indices of the two ends
@@ -28,7 +29,8 @@ struct Road {
     std::string initialCondition = "Normal";
 };
 
-// A change that happens at a given minute of the evacuation.
+// A change that happens at a given minute of the evacuation. `value` is a
+// condition multiplier for road events and a people count for population events.
 struct Event {
     int time = 0;             // minutes after the evacuation starts
     EventType type = EventType::RoadCondition;
@@ -37,15 +39,16 @@ struct Event {
     std::string label;        // human-readable condition, e.g. "Reduced (50%)"
 };
 
-// Everything read from one input file.
+// Everything read from one input file. All per-node vectors use the same index
+// order as `nodes`, while nodeIndex provides the reverse name-to-index lookup.
 struct Scenario {
     std::string name;                     // input file name, for the report
     std::vector<std::string> nodes;       // node names, index = node id
     std::map<std::string, int> nodeIndex; // name -> node id
-    std::vector<bool> isShelter;
-    std::vector<long long> shelterCapacity; // people
-    std::vector<bool> shelterClosed;        // closed before the evacuation starts
-    std::vector<long long> population;      // people at each node at t = 0
+    std::vector<bool> isShelter;              // whether a node accepts arrivals
+    std::vector<long long> shelterCapacity;   // bed capacity in people
+    std::vector<bool> shelterClosed;          // closed before the evacuation starts
+    std::vector<long long> population;        // people at each node at t = 0
     // Residents coordinate rides through the alert app, so every car leaves full.
     double occupancy = 6.0;                 // people per car (team assumption, CAR_OCCUPANCY)
     double fileOccupancy = -1;              // VEHICLE_OCCUPANCY from the file, -1 if absent (reported only)
@@ -64,10 +67,10 @@ struct Scenario {
     int tentCapacity = 4;                   // people each tent sleeps (owner included)
 
     std::vector<double> longitude, latitude; // NaN when the input gives no coordinates
-    std::vector<int> emsStationed;          // extra EMS vans based at a node (EMS_STATIONED)
+    std::vector<int> emsStationed;            // extra EMS vans based at a node (EMS_STATIONED)
 
     // People in a group of `people` who need an EMS pickup (rounded up, so
-    // nobody who needs help is counted as having a car).
+    // rounding never assigns someone who needs help to the car group).
     long long emsShare(long long people) const {
         double need = people * (1.0 - carAccess);
         long long n = static_cast<long long>(need);
@@ -78,8 +81,8 @@ struct Scenario {
     std::vector<Event> events;
     std::vector<std::string> warnings;      // parser notes surfaced in the report
 
-    // Returns the id of a node, adding it (with empty attributes) if create is set.
-    // Returns -1 when the node is unknown and create is false.
+    // Returns the id of a node, adding it with default attributes when `create`
+    // is true. Returns -1 for an unknown name when `create` is false.
     int nodeId(const std::string& nodeName, bool create) {
         auto it = nodeIndex.find(nodeName);
         if (it != nodeIndex.end()) return it->second;
@@ -98,6 +101,7 @@ struct Scenario {
     }
 
     // Finds a road by id in either direction ("A-C" also matches "C-A").
+    // Returns -1 if the scenario contains no such physical road.
     int roadIndex(const std::string& roadId) const {
         for (size_t i = 0; i < roads.size(); ++i) {
             const Road& r = roads[i];

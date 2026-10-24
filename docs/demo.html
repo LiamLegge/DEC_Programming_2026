@@ -360,7 +360,7 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
       <div class="ag"><h4>Planner</h4><ul>
         <li>A greedy Capacity Constrained Route Planner (Lu, George &amp; Shekhar 2005): whoever can reach a shelter with room earliest goes next.</li>
         <li>Live, it only learns about a failure when it happens, then re-plans every trip that hasn't started.</li>
-        <li>"Best possible" is a linear program over every minute of the network, knowing the whole disaster in advance. It minimises people stranded, then total time to safety. Vans may be split and stop several times, so it is a ceiling no real plan can beat.</li>
+        <li>"Perfect information" is the same planner, with research, told every event at minute 0. It is a reference point, not a proven optimum.</li>
       </ul></div>
     </div>
   </section>
@@ -381,7 +381,7 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
         <li>The 15% with no car is the same in every zone; the real share varies by neighbourhood.</li>
       </ul></div>
       <div class="ag"><h4>The planner</h4><ul>
-        <li>Greedy, so not optimal. The gap to the best-possible bound is the most a smarter algorithm could gain; part of that gap is the bound being generous (split vans, multi-stop pickups).</li>
+        <li>Greedy, so not optimal; even with perfect information it can be beaten. A time-expanded linear program would give a true best case to compare against, but it is too slow to run for every test disaster.</li>
         <li>One pickup per EMS run; buses that stop several times would carry more.</li>
       </ul></div>
       <div class="ag"><h4>Communications</h4><ul>
@@ -396,7 +396,6 @@ svg.net { width: 100%; height: 100%; min-height: 0; background: #0e1626; border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="data/bridgewater_geo.js"></script>
 <script src="data/bridgewater_runs.js"></script>
-<script src="data/bridgewater_optimal.js"></script>
 <script>
 const NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent) => {
@@ -743,7 +742,7 @@ function showActions() {
   items.push({ n: "LONG TERM", h: `Harden or add an alternative to ${roadName(topRoad)}`, cls: "long",
     p: `It closes in ${Math.round(100 * R.roadClosed[topRoad])}% of simulated disasters.` });
   items.push({ n: "TESTED", h: `On ${all.n} disasters research never saw`, cls: "long",
-    p: `People stranded per disaster: <b>${fmt(all.plain[0])}</b> react-only → <b>${fmt(all.research[0])}</b> with research (best possible: ${fmt(all.optimal[0])}).` });
+    p: `People stranded per disaster: <b>${fmt(all.plain[0])}</b> react-only → <b>${fmt(all.research[0])}</b> with research (perfect information: ${fmt(all.optimal[0])}).` });
   document.getElementById("aList").innerHTML = items.map(a => `<div class="act ${a.cls || ""}"><div class="n">${a.n}</div><h3>${a.h}</h3><p>${a.p}</p></div>`).join("");
 }
 
@@ -751,7 +750,7 @@ function showActions() {
 const VARIANTS = [
   ["plain", "React only", "plans as events happen, no research"],
   ["research", "With our research", "pre-positioned vans + learned risk weights"],
-  ["optimal", "Best possible", "optimum with the whole disaster known in advance: not achievable live"],
+  ["optimal", "Perfect information", "same planner, told the whole disaster in advance: not possible live"],
 ];
 function showLive() {
   const L = R.live, box = document.getElementById("lPanels");
@@ -830,7 +829,7 @@ function showLive() {
 function showSummary() {
   const types = ["wildfire", "flood", "hurricane", null];
   const colors = { plain: "#f59e0b", research: "#2dd4bf", optimal: "#60a5fa" };
-  const names = { plain: "React only", research: "With research", optimal: "Best possible" };
+  const names = { plain: "React only", research: "With research", optimal: "Perfect info" };
   const chart = (title, idx, unit) => {
     const ms = types.map(testMeans), max = Math.max(...ms.flatMap(m => [m.plain[idx], m.research[idx], m.optimal[idx]]), 1);
     return `<div class="chart"><h4>${title}</h4>` + ms.map((m, j) => `<div class="grp"><div class="lab">${types[j] ? typeIcon[types[j]] + " " + types[j] : "All " + m.n + " disasters"}</div>` +
@@ -840,8 +839,8 @@ function showSummary() {
   const closed = gap > 0 ? Math.round(100 * (a.plain[0] - a.research[0]) / gap) : 100;
   document.getElementById("sTitle").textContent = `Across ${a.n} disasters research never saw`;
   document.getElementById("sBody").innerHTML = chart("People stranded (mean per disaster)", 0, "") + chart("Minutes until the last person is safe (mean)", 1, " min") +
-    `<p class="verdict">Research cuts people stranded from <b>${fmt(a.plain[0])}</b> to <b>${fmt(a.research[0])}</b> per disaster, closing <b>${closed}%</b> of the gap to the best possible.<br>
-    <span class="small">"Best possible" is a linear program that knows the whole disaster in advance and routes every vehicle at once, with no greedy choices. It can split vans fractionally and pick up at several stops, so it is a ceiling: no real plan with the same roads, shelters and vehicles can do better.</span></p>`;
+    `<p class="verdict">Research cuts people stranded from <b>${fmt(a.plain[0])}</b> to <b>${fmt(a.research[0])}</b> per disaster, closing <b>${closed}%</b> of the gap to a planner that knows the future.<br>
+    <span class="small">"Perfect information" is the same greedy planner, with research, told every event at minute 0. It is a reference point, not a proven optimum, so research occasionally beats it.</span></p>`;
 }
 
 const SHOW = { research: showResearch, risk: showRisk, actions: showActions, live: showLive, summary: showSummary };

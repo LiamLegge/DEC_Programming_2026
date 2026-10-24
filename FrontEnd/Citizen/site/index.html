@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evacuation Route Finder | Province of Nova Scotia</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7v2h20V7L12 2Zm-8 9v8H2v2h20v-2h-2v-8h-2v8h-3v-8h-2v8h-2v-8H9v8H6v-8H4Z"/></svg>
+        <span>Evacuation Route Finder</span>
+      </div>
+      <nav aria-label="Main"><a href="#main">Route</a><a href="#help">Help</a></nav>
+    </div>
+  </header>
+
+  <div class="banner">
+    <div class="wrap">
+      <h1>Find your way out, safely</h1>
+      <p>Get step-by-step directions to the nearest safe route from your location.</p>
+    </div>
+  </div>
+
+  <main id="main" class="wrap layout">
+    <section class="card" aria-labelledby="s1">
+      <h2 id="s1"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg>1. Your location</h2>
+      <p id="loc-status" class="status" role="status">Waiting for location permission…</p>
+      <label for="search" id="search-label">Search an address or place</label>
+      <input id="search" type="text" placeholder="e.g. 1723 Hollis St, Halifax">
+      <p class="hint">Or click the map / drag the pin to set your exact position.</p>
+      <div class="row">
+        <label>Latitude <input id="lat" type="text" readonly></label>
+        <label>Longitude <input id="lng" type="text" readonly></label>
+      </div>
+      <div id="keybox" class="confirm" hidden>
+        <p><strong>Google Maps API key needed.</strong> Create one at <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a> (enable <em>Maps JavaScript API</em> and <em>Places API</em>), then paste it here. It is stored only in this browser.</p>
+        <label for="keyinput">API key</label>
+        <input id="keyinput" type="text" autocomplete="off">
+        <button id="btn-key" class="btn">Save key and load map</button>
+      </div>
+
+      <h2 id="s2"><svg class="ico" viewBox="0 0 24 24"><path d="M18.9 6a2 2 0 0 0-1.9-1.4H7A2 2 0 0 0 5.1 6L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6ZM7 6.6h10l1.3 3.4H5.7L7 6.6ZM7.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>2. Vehicle type</h2>
+      <label class="sr-only" for="car">Vehicle type</label>
+      <select id="car">
+        <option value="car">Car / sedan (4 person)</option>
+        <option value="suv">SUV / truck (4 person, off-roading)</option>
+        <option value="van">Van (6 person)</option>
+        <option value="motorcycle">Motorcycle (2 person)</option>
+        <option value="none">No vehicle (on foot)</option>
+      </select>
+
+      <h2 id="s3">3. Evacuation needs</h2>
+      <fieldset class="options-group">
+        <legend class="sr-only">Evacuation needs</legend>
+        <label class="option"><input id="needs-shelter" type="checkbox"> I need a shelter</label>
+        <label class="option"><input id="has-tent" type="checkbox"> I have a tent</label>
+        <div id="tent-count-group" hidden>
+          <label for="tent-person-count">People my tent can accommodate</label>
+          <input id="tent-person-count" type="number" min="1" step="1" value="1" disabled>
+        </div>
+        <label for="open-seats">Open seats in my vehicle</label>
+        <input id="open-seats" type="number" min="0" step="1" value="0" required>
+        <p class="hint">Enter 1 or more if you can take other evacuees. Your location will be the first route point and muster point.</p>
+      </fieldset>
+
+      <h2><svg class="ico" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Z"/></svg>4. Route</h2>
+      <button id="btn-calc" class="btn primary" disabled>Calculate path</button>
+      <p id="route-status" class="status" role="status"></p>
+    </section>
+
+    <section class="card">
+      <div id="map" class="map" aria-label="Map"><p class="map-fallback">Map will load once a Google Maps API key is provided.</p></div>
+      <h2><svg class="ico" viewBox="0 0 24 24"><path d="M3 5h2v2H3V5Zm4 0h14v2H7V5ZM3 11h2v2H3v-2Zm4 0h14v2H7v-2ZM3 17h2v2H3v-2Zm4 0h14v2H7v-2Z"/></svg>Escape route</h2>
+      <ol id="nodes" class="nodes"></ol>
+    </section>
+  </main>
+
+  <section id="help" class="wrap help">
+    <h2>In an emergency call 911</h2>
+    <p>This tool is a guide only. Always follow instructions from emergency officials.</p>
+  </section>
+
+  <footer class="site-footer"><div class="wrap">DEC Programming Competition 2026 &middot; Styled after the Nova Scotia government web look</div></footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

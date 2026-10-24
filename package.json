@@ -1,0 +1,12 @@
+{
+  "name": "dec-programming-2026",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "npm run start:citizen",
+    "start:citizen": "node FrontEnd/Citizen/serve.js",
+    "start:ems": "node FrontEnd/Government/serve.js",
+    "start:all": "node scripts/start-all.js",
+    "update:missing": "node scripts/update-missinginput.js"
+  }
+}

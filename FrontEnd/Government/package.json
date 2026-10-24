@@ -1,0 +1,12 @@
+{
+  "name": "ems-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EMS operations dashboard (DEC Programming 2026)",
+  "scripts": {
+    "start": "node serve.js"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}

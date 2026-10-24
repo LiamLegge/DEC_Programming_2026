@@ -1,5 +1,10 @@
+# Planner build outputs and generated reports
 build/
 *.exe
 scenarios/*_report.txt
 *_disasters.txt
 *_riskaware.txt
+
+# Front ends (Node)
+.env
+node_modules/

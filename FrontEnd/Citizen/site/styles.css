@@ -1,0 +1,69 @@
+:root {
+  --ns-navy: #003c71;
+  --ns-blue: #0a5eb0;
+  --ns-sky: #e6f0fa;
+  --ns-yellow: #ffc20e;
+  --ns-text: #222;
+  --ns-grey: #f3f3f3;
+  --ns-border: #cfd6dd;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Open Sans", Arial, Helvetica, sans-serif; color: var(--ns-text); background: #fff; line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 8px; top: 8px; background: var(--ns-yellow); padding: 8px; z-index: 10; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.site-header { background: var(--ns-navy); color: #fff; border-bottom: 4px solid var(--ns-yellow); }
+.header-row { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; font-weight: 700; }
+.logo { width: 32px; height: 32px; fill: var(--ns-yellow); }
+nav a { color: #fff; margin-left: 20px; text-decoration: none; font-weight: 600; }
+nav a:hover, nav a:focus { text-decoration: underline; color: var(--ns-yellow); }
+
+.banner { background: var(--ns-sky); border-bottom: 1px solid var(--ns-border); padding: 28px 0; }
+.banner h1 { margin: 0 0 4px; color: var(--ns-navy); }
+.banner p { margin: 0; }
+
+.layout { display: grid; grid-template-columns: 380px 1fr; gap: 24px; padding-top: 24px; padding-bottom: 24px; }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+.card { border: 1px solid var(--ns-border); border-top: 4px solid var(--ns-blue); background: #fff; padding: 16px 20px; }
+.card h2 { color: var(--ns-navy); font-size: 1.1rem; display: flex; align-items: center; gap: 8px; margin: 20px 0 10px; }
+.card h2:first-child { margin-top: 0; }
+.ico { width: 22px; height: 22px; fill: var(--ns-blue); flex: none; }
+
+.btn { background: var(--ns-blue); color: #fff; border: 2px solid var(--ns-blue); padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; border-radius: 3px; }
+.btn:hover:not(:disabled) { background: var(--ns-navy); border-color: var(--ns-navy); }
+.btn.secondary { background: #fff; color: var(--ns-blue); }
+.btn.primary { background: var(--ns-yellow); color: #000; border-color: var(--ns-yellow); }
+.btn.primary:hover:not(:disabled) { background: #e6ac00; border-color: #e6ac00; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--ns-yellow); outline-offset: 2px; }
+
+.status { color: #444; font-size: .95rem; min-height: 1.4em; }
+.status.error { color: #b00020; }
+details { margin: 8px 0; }
+summary { cursor: pointer; color: var(--ns-blue); font-weight: 600; }
+.row { display: flex; gap: 8px; margin: 8px 0; }
+label { font-size: .9rem; flex: 1; }
+input, select { width: 100%; padding: 8px; border: 1px solid #888; border-radius: 3px; font: inherit; }
+.confirm { background: var(--ns-grey); border-left: 4px solid var(--ns-yellow); padding: 10px 12px; margin-top: 10px; }
+.options-group { border: 0; margin: 0; padding: 0; }
+.option { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.option input { width: auto; }
+.options-group > div { margin: 8px 0; }
+
+.map { height: 380px; background: var(--ns-grey); border: 1px solid var(--ns-border); margin-bottom: 8px; }
+.map-fallback { padding: 20px; color: #555; }
+.nodes { padding-left: 0; list-style: none; counter-reset: n; }
+.nodes li { counter-increment: n; border-left: 4px solid var(--ns-border); padding: 8px 12px; margin-bottom: 6px; background: var(--ns-grey); }
+.nodes li::before { content: counter(n) ". "; font-weight: 700; }
+.nodes li.done { opacity: .55; text-decoration: line-through; }
+.nodes li.current { border-left-color: var(--ns-yellow); background: #fff7d6; font-weight: 700; }
+
+.help { background: var(--ns-grey); border-left: 6px solid var(--ns-yellow); padding: 16px; margin-bottom: 24px; }
+.help h2 { margin: 0 0 4px; color: var(--ns-navy); }
+.site-footer { background: var(--ns-navy); color: #fff; padding: 16px 0; font-size: .9rem; }
+
+.hint { font-size: .85rem; color: #555; margin: 4px 0 8px; }
+input[readonly] { background: var(--ns-grey); }

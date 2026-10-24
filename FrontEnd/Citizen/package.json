@@ -1,0 +1,12 @@
+{
+  "name": "citizen-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Citizen evacuation route front end (DEC Programming 2026)",
+  "scripts": {
+    "start": "node serve.js"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}

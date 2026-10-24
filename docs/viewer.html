@@ -1548,16 +1548,18 @@ const Engine = (() => {
     if (type === "wildfire") {
       const r0 = rng.uniform(0, 0.1), speed = rng.uniform(0.001, 0.004), smoke = rng.uniform(0.04, 0.08);
       const contained = rng.uniform(0.08, 0.25);
+      // The evacuation order goes out when the fire is spotted, before the front arrives.
+      const lead = rng.uniform(20, 60);
       for (let r = 0; r < m; r++) {
-        const d = mid(r), tSmoke = (d - r0 - smoke) / speed, tFire = (d - r0) / speed;
+        const d = mid(r), tSmoke = lead + (d - r0 - smoke) / speed, tFire = lead + (d - r0) / speed;
         if (d <= contained + smoke && tSmoke <= H) hits[r].push({ time: at(tSmoke), factor: 0.25, label: "Hazardous (smoke)" });
         if (d <= contained && tFire <= H) hits[r].push({ time: at(tFire), factor: 0, label: "Closed (fire)" });
       }
       for (let i = 0; i < n; i++) {
-        const tFire = (norm(i) - r0) / speed;
+        const tFire = lead + (norm(i) - r0) / speed;
         if (base.isShelter[i] && norm(i) <= contained && tFire <= H) shelterClose[i] = at(tFire);
       }
-      description = `fire starts near ${base.nodes[epi]}, spreads ${Math.round(speed * 1000) / 10}% of the network per min and is contained at ${Math.round(contained * 100)}%`;
+      description = `fire spotted near ${base.nodes[epi]} ${Math.round(lead)} min before it spreads, at ${Math.round(speed * 1000) / 10}% of the network per min and is contained at ${Math.round(contained * 100)}%`;
     } else if (type === "flood") {
       const radius = rng.uniform(0.2, 0.55), onset = rng.uniform(10, 40), peak = onset + rng.uniform(20, 60);
       for (let r = 0; r < m; r++) {

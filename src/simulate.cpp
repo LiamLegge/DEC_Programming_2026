@@ -163,17 +163,19 @@ std::vector<Event> generateDisaster(const Scenario& base, const std::string& typ
         // A front grows from the epicentre until it is contained; smoke runs ahead of it.
         double r0 = rng.uniform(0.0, 0.1), speed = rng.uniform(0.001, 0.004), smoke = rng.uniform(0.04, 0.08);
         double contained = rng.uniform(0.08, 0.25);
+        // The evacuation order goes out when the fire is spotted, before the front arrives.
+        double lead = rng.uniform(20, 60);
         for (int r = 0; r < m; ++r) {
             double d = (norm(base.roads[r].a) + norm(base.roads[r].b)) / 2;
-            double tSmoke = (d - r0 - smoke) / speed, tFire = (d - r0) / speed;
+            double tSmoke = lead + (d - r0 - smoke) / speed, tFire = lead + (d - r0) / speed;
             if (d <= contained + smoke && tSmoke <= H) hits[r].push_back({at(tSmoke), 0.25, "Hazardous (smoke)"});
             if (d <= contained && tFire <= H) hits[r].push_back({at(tFire), 0.0, "Closed (fire)"});
         }
         for (int i = 0; i < n; ++i) {
-            double tFire = (norm(i) - r0) / speed;
+            double tFire = lead + (norm(i) - r0) / speed;
             if (base.isShelter[i] && norm(i) <= contained && tFire <= H) shelterClose[i] = at(tFire);
         }
-        os << "fire starts near " << base.nodes[epi] << ", spreads " << std::lround(speed * 1000) / 10.0
+        os << "fire spotted near " << base.nodes[epi] << " " << std::lround(lead) << " min before it spreads, at " << std::lround(speed * 1000) / 10.0
            << "% of the network per min and is contained at " << std::lround(contained * 100) << "%";
     } else if (type == "flood") {
         // Water rises around a low point: roads are Reduced, then patchily Closed.

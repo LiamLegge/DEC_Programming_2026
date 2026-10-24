@@ -1,6 +1,8 @@
 // planner.cpp - CCRP evacuation planner with an EMS fleet. See planner.h.
 #include "planner.h"
 
+#include "risk.h"
+
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -121,29 +123,54 @@ int Planner::travelTime(int road, int ch, int t) const {
     return static_cast<int>(std::lround(t0 * (1 + opt_.bprAlpha * std::pow(ratio, opt_.bprBeta))));
 }
 
-// Time-dependent Dijkstra from `from` at minute `ready` to the first node
-// (in arrival order) that satisfies isTarget. Vehicles may wait at a node for
-// road space, so a full road means a later departure, not a dead end.
-bool Planner::earliestPath(int from, int ready, const TargetFn& isTarget, Path& best) const {
+// Risk-aware penalties (all zero in plain mode).
+double Planner::roadPenalty(int road) const {
+    return opt_.risk ? opt_.risk->routeWeight * opt_.risk->roadClose[road] : 0.0;
+}
+double Planner::shelterPenalty(int node) const {
+    return opt_.risk ? opt_.risk->shelterWeight * opt_.risk->shelterLoss[node] : 0.0;
+}
+double Planner::zoneBonus(int node) const {
+    return opt_.risk ? opt_.risk->emsWeight * opt_.risk->zoneVuln[node] : 0.0;
+}
+
+// Time-dependent Dijkstra from `from` at minute `ready`. A label's cost is
+// its arrival time plus the risk penalties of the roads used (so in plain
+// mode cost = arrival). Vehicles may wait at a node for road space, so a full
+// road means a later departure, not a dead end. Returns the target with the
+// lowest cost + targetPenalty; targetPenalty may be negative down to
+// -maxBonus, so the search continues until no cheaper target can remain. In
+// plain mode this is the first target reached, exactly as in CCRP.
+bool Planner::earliestPath(int from, int ready, const TargetFn& isTarget, Path& best,
+                           const PenaltyFn& targetPenalty, double maxBonus) const {
     const int n = static_cast<int>(sc_.nodes.size());
-    std::vector<int> dist(n, INF);
+    std::vector<double> cost(n, 1e18);
+    std::vector<int> time(n, INF);
     std::vector<Leg> pred(n);
-    using Item = std::pair<int, int>;  // (time, node)
+    using Item = std::pair<double, int>;  // (cost, node)
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
-    dist[from] = ready;
-    pq.push({ready, from});
+    cost[from] = ready;
+    time[from] = ready;
+    pq.push({static_cast<double>(ready), from});
+    bool found = false;
 
     while (!pq.empty()) {
-        auto [t, u] = pq.top();
+        auto [c, u] = pq.top();
         pq.pop();
-        if (t > dist[u]) continue;
+        if (c > cost[u]) continue;
+        if (found && c - maxBonus >= best.cost) break;
+        const int t = time[u];
         if (isTarget(u, t)) {
-            best.arrival = t;
-            best.target = u;
-            best.legs.clear();
-            for (int v = u; v != from; v = pred[v].from) best.legs.push_back(pred[v]);
-            std::reverse(best.legs.begin(), best.legs.end());
-            return true;
+            double value = c + (targetPenalty ? targetPenalty(u) : 0.0);
+            if (!found || value < best.cost) {
+                found = true;
+                best.arrival = t;
+                best.target = u;
+                best.cost = value;
+                best.legs.clear();
+                for (int v = u; v != from; v = pred[v].from) best.legs.push_back(pred[v]);
+                std::reverse(best.legs.begin(), best.legs.end());
+            }
         }
         for (int r : adj_[u]) {
             const Road& road = sc_.roads[r];
@@ -151,14 +178,16 @@ bool Planner::earliestPath(int from, int ready, const TargetFn& isTarget, Path& 
             int enter = earliestEntry(r, u, t);
             if (enter >= INF) continue;
             int arrive = enter + travelTime(r, channelOf(r, u), enter);
-            if (arrive < dist[v] && arrive < opt_.horizonMin) {
-                dist[v] = arrive;
+            double nc = c + (arrive - t) + roadPenalty(r);
+            if (nc < cost[v] && arrive < opt_.horizonMin) {
+                cost[v] = nc;
+                time[v] = arrive;
                 pred[v] = Leg{r, u, v, enter, arrive};
-                pq.push({arrive, v});
+                pq.push({nc, v});
             }
         }
     }
-    return false;
+    return found;
 }
 
 // Adds (sign = +1) or removes (sign = -1) vehicles from the reservation table.
@@ -236,7 +265,8 @@ void Planner::planCars() {
             auto isShelterWithRoom = [&](int u, int t) {
                 return sc_.isShelter[u] && shelterOpenAt(u, t) && vehiclesShelterAccepts(u, c) > 0;
             };
-            if (earliestPath(c.node, c.ready, isShelterWithRoom, p) && (bestIdx < 0 || p.arrival < best.arrival)) {
+            auto penalty = [&](int u) { return shelterPenalty(u); };
+            if (earliestPath(c.node, c.ready, isShelterWithRoom, p, penalty) && (bestIdx < 0 || p.cost < best.cost)) {
                 best = p;
                 bestIdx = static_cast<int>(i);
             }
@@ -303,7 +333,8 @@ void Planner::planEms() {
         if (!trip.rerouting) continue;
         Path p;
         trip.rerouting = false;
-        if (!earliestPath(trip.node, trip.ready, isOpenShelterWithRoom(trip.people), p)) {
+        if (!earliestPath(trip.node, trip.ready, isOpenShelterWithRoom(trip.people), p,
+                          [&](int u) { return shelterPenalty(u); })) {
             trip.stranded = true;
             continue;
         }
@@ -336,8 +367,13 @@ void Planner::planEms() {
             }
             return best;
         };
+        // Risk-aware: a vulnerable zone counts as closer, so it is served first when distances are similar.
+        double maxBonus = 0;
+        for (const EmsRequest& r : requests_)
+            if (r.people > 0 && !r.blocked) maxBonus = std::max(maxBonus, zoneBonus(r.node));
         Path in;
-        if (!earliestPath(vanNode_[v], vanReady_[v], [&](int u, int t) { return findRequest(u, t) >= 0; }, in)) {
+        if (!earliestPath(vanNode_[v], vanReady_[v], [&](int u, int t) { return findRequest(u, t) >= 0; }, in,
+                          [&](int u) { return -zoneBonus(u); }, maxBonus)) {
             // Nobody reachable yet: wait for people who become ready later, or stand down.
             int next = INF;
             for (const EmsRequest& r : requests_)
@@ -351,7 +387,7 @@ void Planner::planEms() {
 
         // Loaded run to the earliest-reachable shelter with any room.
         Path out;
-        if (!earliestPath(in.target, pickupDone, isOpenShelterWithRoom(1), out)) {
+        if (!earliestPath(in.target, pickupDone, isOpenShelterWithRoom(1), out, [&](int u) { return shelterPenalty(u); })) {
             requests_[req].blocked = true;
             continue;
         }

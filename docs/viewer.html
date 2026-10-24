@@ -286,6 +286,7 @@ footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 0.85rem; border-t
       <tr><td>What gets re-planned</td><td>Every trip leg not started by T</td><td>Only trips using the affected road</td><td>Simple and always consistent (freed capacity gets reused), but may reshuffle unaffected trips.</td></tr>
       <tr><td>Vehicles on a road that closes</td><td>Allowed to finish that road; an EMS van with passengers aboard is re-routed to a shelter with room</td><td>Turned back mid-road</td><td>Avoids "teleporting" vehicles; passengers are never dropped mid-route.</td></tr>
       <tr><td>Closing shelter</td><td>Keeps people inside and cars on their final road</td><td>Evict everyone</td><td>Realistic for a "stop admitting" order.</td></tr>
+      <tr><td>Risk-aware mode <small>(toggle)</small></td><td>Optional penalties learned from simulated disasters: road closure and shelter loss probabilities, zone vulnerability; weights tuned on training disasters, kept only if they help on held-out ones</td><td>Plain earliest-arrival greedy</td><td>Fewer people stranded when disasters strike, sometimes at a few minutes' extra finish time when nothing goes wrong (the "cost of caution", shown in the evaluation).</td></tr>
       <tr><td>Measuring quality</td><td>Lower bound in every report: the largest of car max-flow, longest car trip, longest EMS run, and total EMS van-minutes ÷ vans</td><td>No benchmark</td><td>Lets us say "within X% of the best possible" (2.4% on the initial scenario), which is strong evidence for the 35% optimization score.</td></tr>
       <tr><td>Input handling</td><td>Tolerant parser that notes every guess</td><td>Strict parser</td><td>The sample files contain inconsistencies (events only in comments, zone G with no roads, a trailing comma). New files may too.</td></tr>
     </tbody>
@@ -378,6 +379,7 @@ while some group can still reach a shelter:
         <h4>Options</h4>
         <label class="opt"><input type="checkbox" id="optForesight"><span>Foresight <small>Know every event at t=0 instead of reacting when it happens</small></span></label>
         <label class="opt"><input type="checkbox" id="optBpr"><span>BPR congestion <small>Roads slow down as they fill: t₀·(1+0.15(v/c)⁴)</small></span></label>
+        <label class="opt"><input type="checkbox" id="optRisk"><span>Risk-aware <small>Avoid roads and shelters that often fail in simulated disasters and serve vulnerable zones first (trains on disaster runs first; weights only used if they help on held-out disasters)</small></span></label>
         <p style="font-size:.78rem;color:var(--ink-3);margin:8px 0 0">Team assumptions come from the scenario text (defaults in brackets): <code>CAR_OCCUPANCY</code> [6], <code>CAR_ACCESS</code> [85%], <code>TENT_CAR_SHARE</code> [10%], <code>TENT_CAPACITY</code> [4], <code>EMS_VEHICLES_PER_SHELTER</code> [2], <code>EMS_VEHICLE_CAPACITY</code> [10], <code>EMS_LOAD_TIME</code> [5]. Add or edit those lines and press Run. Town-generator files (towns, routes, status) are read too.</p>
         <div class="row" style="margin-top:10px">
           <button class="primary" id="runBtn">Run planner</button>
@@ -455,6 +457,18 @@ while some group can still reach a shelter:
     <div class="progress"><div id="simBar"></div></div>
   </div>
   <div id="simOut"></div>
+
+  <h3 style="margin-top:30px">Risk-aware planning: make the greedy planner learn from disasters</h3>
+  <p class="sub" style="margin-bottom:12px">The plain planner always takes the earliest arrival. Risk-aware mode learns from simulated disasters which roads close and which shelters are lost most often, and which zones are most vulnerable, then adds three penalties to the planner's choices: <b>route weight × closure probability</b> per road, <b>shelter weight × loss probability</b> per destination, and <b>EMS weight × zone vulnerability</b> as a head start for vulnerable pickups. Capacity limits are unchanged. The weights are chosen on training disasters only and judged on held-out disasters it never saw; if they don't help there, the plain planner is kept.</p>
+  <div class="panel sim-controls">
+    <label>Learn runs <select id="riskLearn" style="width:auto"><option>10</option><option selected>20</option><option>30</option></select></label>
+    <label>Tune runs <select id="riskTune" style="width:auto"><option>5</option><option selected>10</option><option>15</option></select></label>
+    <label>Test runs <select id="riskTest" style="width:auto"><option>10</option><option selected>20</option><option>30</option></select></label>
+    <button class="primary" id="riskRun">Train &amp; test</button>
+    <span id="riskStatus" style="font-size:.85rem;color:var(--ink-3)">Uses the disaster types and seed above, and the viewer's scenario.</span>
+    <div class="progress"><div id="riskBar"></div></div>
+  </div>
+  <div id="riskOut"></div>
 </div></section>
 
 <!-- =============================== RESULTS =============================== -->
@@ -970,30 +984,43 @@ const Engine = (() => {
       const ratio = cap > 0 ? vol / cap : 0;
       return Math.round(t0 * (1 + this.opt.bprAlpha * Math.pow(ratio, this.opt.bprBeta)));
     }
-    earliestPath(from, ready, isTarget) {
-      const n = this.sc.nodes.length, dist = new Array(n).fill(INF), pred = new Array(n);
+    // Risk-aware penalties (all zero in plain mode).
+    roadPenalty(r) { return this.opt.risk ? this.opt.risk.routeWeight * this.opt.risk.roadClose[r] : 0; }
+    shelterPenalty(u) { return this.opt.risk ? this.opt.risk.shelterWeight * this.opt.risk.shelterLoss[u] : 0; }
+    zoneBonus(u) { return this.opt.risk ? this.opt.risk.emsWeight * this.opt.risk.zoneVuln[u] : 0; }
+    // Cost-based time-dependent Dijkstra: cost = arrival + road risk penalties; the best target
+    // minimises cost + targetPenalty (which may be as low as -maxBonus). Plain mode = first target reached.
+    earliestPath(from, ready, isTarget, targetPenalty = null, maxBonus = 0) {
+      const n = this.sc.nodes.length, cost = new Array(n).fill(1e18), time = new Array(n).fill(INF), pred = new Array(n);
       const pq = new MinHeap();
-      dist[from] = ready; pq.push([ready, from]);
+      cost[from] = ready; time[from] = ready; pq.push([ready, from]);
+      let best = null;
       while (pq.size) {
-        const [t, u] = pq.pop();
-        if (t > dist[u]) continue;
+        const [c, u] = pq.pop();
+        if (c > cost[u]) continue;
+        if (best && c - maxBonus >= best.cost) break;
+        const t = time[u];
         if (isTarget(u, t)) {
-          const legs = [];
-          for (let v = u; v !== from; v = pred[v].from) legs.push(pred[v]);
-          legs.reverse();
-          return { arrival: t, target: u, legs };
+          const value = c + (targetPenalty ? targetPenalty(u) : 0);
+          if (!best || value < best.cost) {
+            const legs = [];
+            for (let v = u; v !== from; v = pred[v].from) legs.push(pred[v]);
+            legs.reverse();
+            best = { arrival: t, target: u, cost: value, legs };
+          }
         }
         for (const r of this.adj[u]) {
           const road = this.sc.roads[r], v = road.a === u ? road.b : road.a;
           const enter = this.earliestEntry(r, u, t);
           if (enter >= INF) continue;
           const arrive = enter + this.travelTime(r, this.channelOf(r, u), enter);
-          if (arrive < dist[v] && arrive < this.opt.horizonMin) {
-            dist[v] = arrive; pred[v] = { road: r, from: u, to: v, enter, exit: arrive }; pq.push([arrive, v]);
+          const nc = c + (arrive - t) + this.roadPenalty(r);
+          if (nc < cost[v] && arrive < this.opt.horizonMin) {
+            cost[v] = nc; time[v] = arrive; pred[v] = { road: r, from: u, to: v, enter, exit: arrive }; pq.push([nc, v]);
           }
         }
       }
-      return null;
+      return best;
     }
     reserve(legs, vehicles, sign = 1) {
       for (const leg of legs) {
@@ -1043,9 +1070,10 @@ const Engine = (() => {
         let bestIdx = -1, best = null, candidates = 0;
         for (let i = 0; i < this.pending.length; i++) {
           const c = this.pending[i];
-          const p = this.earliestPath(c.node, c.ready, (u, t) => this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0);
+          const p = this.earliestPath(c.node, c.ready, (u, t) => this.sc.isShelter[u] && this.shelterOpenAt(u, t) && this.vehiclesShelterAccepts(u, c) > 0,
+            (u) => this.shelterPenalty(u));
           if (p) candidates++;
-          if (p && (bestIdx < 0 || p.arrival < best.arrival)) { best = p; bestIdx = i; }
+          if (p && (bestIdx < 0 || p.cost < best.cost)) { best = p; bestIdx = i; }
         }
         if (bestIdx < 0) break;
         this.commit(bestIdx, best, candidates);
@@ -1083,7 +1111,7 @@ const Engine = (() => {
       for (const trip of this.trips) {
         if (!trip.rerouting) continue;
         trip.rerouting = false;
-        const p = this.earliestPath(trip.node, trip.ready, shelterWithRoom(trip.people));
+        const p = this.earliestPath(trip.node, trip.ready, shelterWithRoom(trip.people), (u) => this.shelterPenalty(u));
         if (!p) { trip.stranded = true; continue; }
         this.reserve(p.legs, 1);
         trip.outbound.push(...p.legs);
@@ -1106,7 +1134,9 @@ const Engine = (() => {
           });
           return best;
         };
-        const inb = this.earliestPath(this.vanNode[v], this.vanReady[v], (u, t) => findRequest(u, t) >= 0);
+        let maxBonus = 0;
+        for (const r of this.requests) if (r.people > 0 && !r.blocked) maxBonus = Math.max(maxBonus, this.zoneBonus(r.node));
+        const inb = this.earliestPath(this.vanNode[v], this.vanReady[v], (u, t) => findRequest(u, t) >= 0, (u) => -this.zoneBonus(u), maxBonus);
         if (!inb) {
           let next = INF;
           for (const r of this.requests) if (r.people > 0 && !r.blocked && r.ready > this.vanReady[v]) next = Math.min(next, r.ready);
@@ -1115,7 +1145,7 @@ const Engine = (() => {
         }
         const req = findRequest(inb.target, inb.arrival);
         const pickupDone = inb.arrival + sc.emsLoadMin;
-        const out = this.earliestPath(inb.target, pickupDone, shelterWithRoom(1));
+        const out = this.earliestPath(inb.target, pickupDone, shelterWithRoom(1), (u) => this.shelterPenalty(u));
         if (!out) { this.requests[req].blocked = true; continue; }
         const load = Math.min(sc.emsCapacity, this.requests[req].people, this.shelterRoom(out.target));
         this.reserve(inb.legs, 1); this.reserve(out.legs, 1);
@@ -1609,7 +1639,7 @@ const Engine = (() => {
     const input = parseScenario(text, name);
     if (options.overrides) Object.assign(input, options.overrides);
     const base = { ...input, events: [] };
-    const popt = { foresight: !!options.foresight, bpr: !!options.bpr };
+    const popt = { foresight: !!options.foresight, bpr: !!options.bpr };  // always the plain planner
     const n = base.nodes.length, m = base.roads.length, T = S.types.length;
     const totalWork = T * S.runs * (1 + S.whatIfZones);
     let work = 0;
@@ -1786,6 +1816,149 @@ const Engine = (() => {
     return r.value;
   }
 
+  // ---------- risk.cpp ----------
+  const riskActive = (m) => !!m && (m.routeWeight > 0 || m.shelterWeight > 0 || m.emsWeight > 0);
+  function strandedOf(r) {
+    let s = 0;
+    for (const c of r.stranded) s += c.people;
+    for (const q of r.emsLeft) s += q.people;
+    for (const t of r.emsTrips) if (t.shelter < 0) s += t.people;
+    return s;
+  }
+  const weightsStr = (m) => `route ${m.routeWeight}, shelter ${m.shelterWeight}, EMS ${m.emsWeight}`;
+
+  // Generator: yields progress, returns { reportText, model }.
+  function* trainRiskAwareGen(text, name, options = {}, ro = {}) {
+    const R = Object.assign({ learnRuns: 30, tuneRuns: 15, testRuns: 30, seed: 2026, types: DISASTER_TYPES.slice(), horizonMin: 180, grid: [0, 5, 10, 20, 40] }, ro);
+    const input = parseScenario(text, name);
+    if (options.overrides) Object.assign(input, options.overrides);
+    const base = { ...input, events: [] };
+    const plain = { foresight: !!options.foresight, bpr: !!options.bpr };
+    const n = base.nodes.length, m = base.roads.length, T = R.types.length;
+    const learnSeed = (R.seed + 101) >>> 0, tuneSeed = (R.seed + 202) >>> 0;
+    const totalWork = T * R.learnRuns + (1 + 3 * (R.grid.length - 1)) * T * R.tuneRuns + 2 * T * R.testRuns;
+    let work = 0;
+
+    function* evaluate(opt, seed, runs) {
+      const out = R.types.map(() => ({ completions: [], stranded: 0, strandedRuns: 0 }));
+      for (let ti = 0; ti < T; ti++) for (let run = 0; run < runs; run++) {
+        const { sc } = withDisaster(base, R.types[ti], runSeed(seed, ti, run), R.horizonMin);
+        const res = new Planner(sc, opt).run(), s = strandedOf(res);
+        out[ti].completions.push(res.completionMin); out[ti].stranded += s; if (s > 0) out[ti].strandedRuns++;
+        yield ++work / totalWork;
+      }
+      return out;
+    }
+    const objective = (out, runs) => (out.length ? out.reduce((j, o) => j + (o.stranded / runs + 0.1 * meanOf(o.completions)), 0) / out.length : 0);
+
+    // 1. Learn
+    const model = { roadClose: new Array(m).fill(0), shelterLoss: new Array(n).fill(0), zoneVuln: new Array(n).fill(0),
+      routeWeight: 0, shelterWeight: 0, emsWeight: 0, learnedRuns: T * R.learnRuns };
+    for (let ti = 0; ti < T; ti++) {
+      const zones = new Map();
+      for (let run = 0; run < R.learnRuns; run++) {
+        const { sc } = withDisaster(base, R.types[ti], runSeed(learnSeed, ti, run), R.horizonMin);
+        const p = new Planner(sc, plain), res = p.run();
+        for (const a of adviseZones(sc, p.opt, p, res, false)) {
+          if (!zones.has(a.node)) zones.set(a.node, { runs: 0, high: 0, stranded: 0, few: 0 });
+          const z = zones.get(a.node);
+          z.runs++; if (a.risk === "HIGH") z.high++; if (a.stranded > 0) z.stranded++; if (Math.min(a.exits, a.exitsAfter) <= 1) z.few++;
+        }
+        for (const ev of sc.events) {
+          if (ev.type === "road" && ev.value <= 0) model.roadClose[base.roadIndex(ev.target)] += 1;
+          else if (ev.type === "shelter") model.shelterLoss[base.nodeId(ev.target, false)] += 1;
+        }
+        yield ++work / totalWork;
+      }
+      for (const [node, z] of [...zones.entries()].sort((a, b) => a[0] - b[0]))
+        model.zoneVuln[node] = Math.max(model.zoneVuln[node], (0.5 * z.stranded + 0.3 * z.few + 0.2 * z.high) / z.runs);
+    }
+    const denom = Math.max(1, model.learnedRuns);
+    model.roadClose = model.roadClose.map((v) => v / denom);
+    model.shelterLoss = model.shelterLoss.map((v) => v / denom);
+
+    // 2. Tune
+    const tuneLog = [];
+    const score = function* (cand) {
+      const out = yield* evaluate({ ...plain, risk: riskActive(cand) ? cand : null }, tuneSeed, R.tuneRuns);
+      return objective(out, R.tuneRuns);
+    };
+    let best = { ...model };
+    let bestJ = yield* score(best);
+    const plainJ = bestJ;
+    tuneLog.push(`plain planner (all weights 0): J = ${fixed(bestJ, 2)}`);
+    const keys = [["EMS", "emsWeight"], ["route", "routeWeight"], ["shelter", "shelterWeight"]];
+    for (const [label, key] of keys) {
+      for (const g of R.grid) {
+        if (Math.abs(best[key] - g) < 1e-12) continue;
+        const cand = { ...best, [key]: g };
+        const j = yield* score(cand);
+        let line = `${label} weight ${g} (${weightsStr(cand)}): J = ${fixed(j, 2)}`;
+        if (j < bestJ - 0.005) { best = cand; bestJ = j; line += "  <- best so far"; }
+        tuneLog.push(line);
+      }
+    }
+
+    // 3. Test
+    const riskOpt = { ...plain, risk: riskActive(best) ? best : null };
+    const testPlain = yield* evaluate(plain, R.seed >>> 0, R.testRuns);
+    let testRisk;
+    if (riskActive(best)) testRisk = yield* evaluate(riskOpt, R.seed >>> 0, R.testRuns);
+    else { testRisk = testPlain; work += T * R.testRuns; }
+    const jPlain = objective(testPlain, R.testRuns), jRisk = objective(testRisk, R.testRuns);
+    const r0 = new Planner(input, plain).run(), r1 = new Planner(input, riskOpt).run();
+
+    const L = [], RULE = "=".repeat(50);
+    L.push(RULE, "DEC 2026 RISK-AWARE PLANNING REPORT", RULE, `SCENARIO: ${base.name}`);
+    L.push(`LEARN: ${R.learnRuns} runs per type (seed ${learnSeed}) to estimate road, shelter and zone risk`);
+    L.push(`TUNE: ${R.tuneRuns} runs per type (seed ${tuneSeed}) to choose the weights`);
+    L.push(`TEST: ${R.testRuns} held-out runs per type (seed ${R.seed}, the same disasters as --simulate), never used for learning or tuning`);
+    L.push(`DISASTER TYPES: ${R.types.join(", ")}`, "");
+    L.push("LEARNED RISK (learning runs):");
+    const ranked = (arr) => arr.map((v, i) => [v, i]).filter((x) => x[0] > 0).sort((x, y) => y[0] - x[0]);
+    const roads = ranked(model.roadClose), shelters = ranked(model.shelterLoss), zones = ranked(model.zoneVuln);
+    L.push(`- Roads most likely to close: ${roads.length ? roads.slice(0, 6).map(([v, r]) => `${base.roads[r].id} ${pctStr(v)}`).join(", ") : "none"}`);
+    L.push(`- Shelters most likely to be lost: ${shelters.length ? shelters.map(([v, i]) => `${base.nodes[i]} ${pctStr(v)}`).join(", ") : "none"}`);
+    L.push(`- Most vulnerable zones: ${zones.length ? zones.map(([v, i]) => `${base.nodes[i]} ${fixed(v, 2)}`).join(", ") : "none"}`, "");
+    L.push("HOW THE RISK IS USED (capacity limits are unchanged; only route, shelter and pickup choices change):");
+    L.push("- Route choice: each road adds route weight x its closure probability (min) to a route's cost.");
+    L.push("- Shelter choice: a destination adds shelter weight x its loss probability (min).");
+    L.push("- EMS priority: a waiting group counts as EMS weight x its zone vulnerability (min) closer.", "");
+    L.push("WEIGHT TUNING (objective J = mean stranded people + 0.1 x mean finish min, tuning runs):");
+    for (const line of tuneLog) L.push(`- ${line}`);
+    L.push(`- Chosen: ${weightsStr(best)} (J ${fixed(plainJ, 2)} -> ${fixed(bestJ, 2)})`, "");
+    L.push("HELD-OUT TEST (plain planner vs risk-aware):");
+    let sP = 0, sR = 0, cP = 0, cR = 0;
+    const comparison = [];
+    for (let ti = 0; ti < T; ti++) {
+      const a = testPlain[ti], b = testRisk[ti];
+      L.push(`- ${titleCase(R.types[ti])}: finish mean ${fixed(meanOf(a.completions), 1)} -> ${fixed(meanOf(b.completions), 1)} min (90%: ${p90(a.completions)} -> ${p90(b.completions)}); stranded mean ${fixed(a.stranded / R.testRuns, 1)} -> ${fixed(b.stranded / R.testRuns, 1)} people; runs with anyone stranded ${pctStr(a.strandedRuns / R.testRuns)} -> ${pctStr(b.strandedRuns / R.testRuns)}`);
+      comparison.push({ type: R.types[ti], finishPlain: meanOf(a.completions), finishRisk: meanOf(b.completions),
+        strandedPlain: a.stranded / R.testRuns, strandedRisk: b.stranded / R.testRuns,
+        runsPlain: a.strandedRuns / R.testRuns, runsRisk: b.strandedRuns / R.testRuns });
+      sP += a.stranded / R.testRuns; sR += b.stranded / R.testRuns; cP += meanOf(a.completions); cR += meanOf(b.completions);
+    }
+    L.push(`- All types: J ${fixed(jPlain, 2)} -> ${fixed(jRisk, 2)}; stranded mean ${fixed(sP / T, 1)} -> ${fixed(sR / T, 1)} people; finish mean ${fixed(cP / T, 1)} -> ${fixed(cR / T, 1)} min`, "");
+    const st0 = strandedOf(r0), st1 = strandedOf(r1);
+    L.push(`PLAIN SCENARIO (as given, with its own events): finish ${r0.completionMin} -> ${r1.completionMin} min, stranded ${st0} -> ${st1} people${r1.completionMin > r0.completionMin ? ` (cost of caution: +${r1.completionMin - r0.completionMin} min)` : ""}`, "");
+    let verdict;
+    if (!riskActive(best)) verdict = "tuning found no weights that beat the plain planner on the training disasters; keep the plain planner.";
+    else if (jRisk < jPlain - 1e-9) verdict = `risk-aware planning is better on disasters it never saw (J ${fixed(jPlain, 2)} -> ${fixed(jRisk, 2)}); use it with weights ${weightsStr(best)}.`;
+    else verdict = `the tuned weights helped on the training disasters but not on the held-out ones (J ${fixed(jPlain, 2)} -> ${fixed(jRisk, 2)}); keep the plain planner.`;
+    L.push(`VERDICT: ${verdict}`, RULE);
+    const generalised = jRisk < jPlain - 1e-9;
+    const finalModel = generalised ? best : { ...best, routeWeight: 0, shelterWeight: 0, emsWeight: 0 };
+    return { reportText: L.join("\n"), model: finalModel, tuned: best, generalised, verdict, comparison,
+      plainScenario: { finishPlain: r0.completionMin, finishRisk: r1.completionMin, strandedPlain: st0, strandedRisk: st1 },
+      learned: { roads: roads.slice(0, 6).map(([v, r]) => [base.roads[r].id, v]), shelters: shelters.map(([v, i]) => [base.nodes[i], v]), zones: zones.map(([v, i]) => [base.nodes[i], v]) } };
+  }
+  function trainRiskAware(text, name, options, ro) {
+    const g = trainRiskAwareGen(text, name, options, ro);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    return r.value;
+  }
+
   // ---------- main.cpp + report.cpp ----------
   const legArr = (l) => [l.road, l.from, l.to, l.enter, l.exit];
 
@@ -1903,6 +2076,8 @@ const Engine = (() => {
     const L = [];
     L.push(RULE, "DEC 2026 EVACUATION ROUTING REPORT", RULE, `SCENARIO: ${sc.name}`);
     L.push(`PLANNING MODE: ${opt.foresight ? "Foresight (all events known in advance)" : "Reactive (events handled when they occur, unstarted trips re-planned)"}`);
+    if (riskActive(opt.risk))
+      L.push(`RISK-AWARE: weights route ${opt.risk.routeWeight}, shelter ${opt.risk.shelterWeight}, EMS ${opt.risk.emsWeight} (learned from ${opt.risk.learnedRuns} simulated disasters, tested on held-out ones)`);
     L.push(`CAR OCCUPANCY: ${sc.occupancy} people/car (riders coordinate through the alert app)${sc.fileOccupancy > 0 && Math.abs(sc.fileOccupancy - sc.occupancy) > 1e-9 ? `; file listed ${sc.fileOccupancy}` : ""}`);
     L.push(`CAR ACCESS: ${Math.round(sc.carAccess * 100)}% drive themselves; ${emsNeeded} people wait for EMS`);
     L.push(`TENTS: ${plan.totalTents} of ${plan.totalCars} cars carry a ${sc.tentCapacity}-person tent (${Math.round(sc.tentCarShare * 100)}%), adding up to ${plan.totalTents * sc.tentCapacity} shelter places`);
@@ -2034,7 +2209,7 @@ const Engine = (() => {
     return L.join("\n");
   }
 
-  return { parseScenario, parseCondition, Planner, analyzeNetwork, solve, solveDisaster, simulate, simulateGen, DISASTER_TYPES };
+  return { parseScenario, parseCondition, Planner, analyzeNetwork, solve, solveDisaster, simulate, simulateGen, trainRiskAware, trainRiskAwareGen, DISASTER_TYPES };
 })();
 /*ENGINE-END*/
 
@@ -2959,11 +3134,29 @@ function setPlan(p) {
 
 function runPlanner() {
   $("err").textContent = "";
+  $("err").style.color = "";
+  let risk = null;
+  if ($("optRisk").checked) {
+    if (!riskCache || riskCache.key !== riskKey()) {
+      if (riskBusy) return;
+      riskBusy = true;
+      $("err").style.color = "var(--ink-2)";
+      trainRisk((f) => { $("err").textContent = `Training risk-aware weights on simulated disasters… ${Math.round(f * 100)}%`; })
+        .then((r) => { riskBusy = false; renderRisk(r); runPlanner(); })
+        .catch((e) => { riskBusy = false; $("err").style.color = ""; $("err").textContent = "Risk-aware training failed: " + e.message; });
+      return;
+    }
+    const m = riskCache.result.model;
+    risk = modelActive(m) ? m : null;
+    $("err").style.color = "var(--ink-2)";
+    $("err").textContent = risk ? `Risk-aware: weights route ${m.routeWeight}, shelter ${m.shelterWeight}, EMS ${m.emsWeight} (learned from ${m.learnedRuns} disasters).`
+      : "Risk-aware: no weights helped on held-out disasters, so the plain planner is used.";
+  }
   try {
     const names = { "Initial scenario (Appendix A.1)": "initial.txt", "Dynamic scenario (Appendix A.2)": "dynamic.txt",
       "Stress test (closures, new residents)": "stress.txt", "Town generator sample (input.txt)": "input.txt" };
     const p = Engine.solve($("scenarioText").value, names[$("preset").value] || "custom.txt",
-      { foresight: $("optForesight").checked, bpr: $("optBpr").checked });
+      { foresight: $("optForesight").checked, bpr: $("optBpr").checked, risk });
     setPlan(p);
   } catch (e) {
     $("err").textContent = "Could not plan: " + e.message;
@@ -3083,6 +3276,64 @@ function renderSimulation(sim) {
   }));
 }
 
+// ---------- risk-aware mode ----------
+let riskCache = null, riskBusy = false;  // { key, result }
+const riskKey = () => JSON.stringify([$("scenarioText").value, $("optForesight").checked, $("optBpr").checked,
+  [...document.querySelectorAll(".simType:checked")].map((c) => c.value), +$("simSeed").value, +$("riskLearn").value, +$("riskTune").value, +$("riskTest").value]);
+const modelActive = (m) => !!m && (m.routeWeight > 0 || m.shelterWeight > 0 || m.emsWeight > 0);
+async function trainRisk(report) {
+  const types = [...document.querySelectorAll(".simType:checked")].map((c) => c.value);
+  const g = Engine.trainRiskAwareGen($("scenarioText").value, currentName(), { foresight: $("optForesight").checked, bpr: $("optBpr").checked },
+    { learnRuns: +$("riskLearn").value, tuneRuns: +$("riskTune").value, testRuns: +$("riskTest").value,
+      seed: Math.max(0, Math.floor(+$("simSeed").value || 0)), types: types.length ? types : undefined });
+  let r;
+  for (;;) {
+    const slice = performance.now();
+    do { r = g.next(); } while (!r.done && performance.now() - slice < 40);
+    report(r.done ? 1 : r.value);
+    if (r.done) break;
+    await new Promise((res) => setTimeout(res, 0));
+  }
+  riskCache = { key: riskKey(), result: r.value };
+  return r.value;
+}
+async function runRiskEvaluation() {
+  if (riskBusy) return;
+  riskBusy = true; $("riskRun").disabled = true;
+  const t0 = performance.now();
+  try {
+    const result = await trainRisk((f) => { $("riskBar").style.width = `${Math.round(f * 100)}%`; $("riskStatus").textContent = f < 1 ? `Learning, tuning and testing… ${Math.round(f * 100)}%` : ""; });
+    $("riskStatus").textContent = `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+    renderRisk(result);
+  } catch (e) { $("riskStatus").textContent = "Failed: " + e.message; }
+  riskBusy = false; $("riskRun").disabled = false;
+}
+function renderRisk(r) {
+  const w = r.tuned, arrow = (a, b, d = 1) => `${a.toFixed(d)} → <b>${b.toFixed(d)}</b>`;
+  const better = (a, b) => (b < a - 1e-9 ? "color:var(--good)" : b > a + 1e-9 ? "color:var(--bad)" : "");
+  const rows = r.comparison.map((c) => `<tr><td>${ICON[c.type]} ${c.type}</td>
+    <td class="num" style="${better(c.strandedPlain, c.strandedRisk)}">${arrow(c.strandedPlain, c.strandedRisk)}</td>
+    <td class="num" style="${better(c.runsPlain, c.runsRisk)}">${Math.round(c.runsPlain * 100)}% → <b>${Math.round(c.runsRisk * 100)}%</b></td>
+    <td class="num" style="${better(c.finishPlain, c.finishRisk)}">${arrow(c.finishPlain, c.finishRisk)}</td></tr>`).join("");
+  const ps = r.plainScenario;
+  $("riskOut").innerHTML = `
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h4>Chosen weights</h4><div class="type-card"><div class="big" style="font-size:1.1rem">route ${w.routeWeight} · shelter ${w.shelterWeight} · EMS ${w.emsWeight}</div></div>
+        <p style="margin:8px 0 0;font-size:.92rem"><b>Verdict:</b> ${esc(r.verdict)}</p>
+        ${r.generalised ? `<button class="primary" id="riskUse" style="margin-top:10px">Use in the live viewer</button>` : ""}</div>
+      <div class="card"><h4>What it learned</h4><ul style="font-size:.88rem">
+        <li><b>Roads most likely to close:</b> ${r.learned.roads.map(([id, v]) => `${esc(id)} ${Math.round(v * 100)}%`).join(", ") || "none"}</li>
+        <li><b>Shelters most likely to be lost:</b> ${r.learned.shelters.map(([id, v]) => `${esc(id)} ${Math.round(v * 100)}%`).join(", ") || "none"}</li>
+        <li><b>Most vulnerable zones:</b> ${r.learned.zones.map(([id, v]) => `${esc(id)} ${v.toFixed(2)}`).join(", ") || "none"}</li></ul></div>
+    </div>
+    <h4 style="margin:16px 0 6px">Held-out disasters: plain → risk-aware</h4>
+    <div class="tablewrap"><table><thead><tr><th>Disaster</th><th class="num">Stranded (mean people)</th><th class="num">Runs with anyone stranded</th><th class="num">Finish (mean min)</th></tr></thead><tbody>${rows}
+      <tr><td>Plain scenario as given</td><td class="num">${ps.strandedPlain} → <b>${ps.strandedRisk}</b></td><td></td><td class="num">${ps.finishPlain} → <b>${ps.finishRisk}</b>${ps.finishRisk > ps.finishPlain ? ` <span style="color:var(--ink-3)">(cost of caution)</span>` : ""}</td></tr></tbody></table></div>
+    <details style="margin-top:12px"><summary>Full risk-aware report (same text as <code>evac --risk-aware</code>)</summary><pre style="margin-top:8px;max-height:420px">${esc(r.reportText)}</pre></details>`;
+  const use = document.getElementById("riskUse");
+  if (use) use.onclick = () => { $("optRisk").checked = true; runPlanner(); document.getElementById("viewer").scrollIntoView({ behavior: "smooth" }); };
+}
+
 // ---------- wiring ----------
 function init() {
   const sel = $("preset");
@@ -3092,8 +3343,10 @@ function init() {
   sel.value = "Dynamic scenario (Appendix A.2)";
   $("scenarioText").addEventListener("input", () => { sel.value = "Custom (edit the text)"; });
   $("runBtn").onclick = () => { $("err").style.color = ""; runPlanner(); };
+  $("scenarioText").addEventListener("change", () => { if ($("optRisk").checked) runPlanner(); });
   $("simRun").onclick = runSimulation;
-  for (const id of ["optForesight", "optBpr"]) $(id).onchange = runPlanner;
+  for (const id of ["optForesight", "optBpr", "optRisk"]) $(id).onchange = runPlanner;
+  $("riskRun").onclick = runRiskEvaluation;
   $("playBtn").onclick = () => {
     if (t >= view.endT) t = 0;
     playing = !playing; $("playBtn").textContent = playing ? "❚❚ Pause" : "▶ Play";

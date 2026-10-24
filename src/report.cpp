@@ -1,6 +1,8 @@
 // report.cpp - Formats the plan as the DEC 2026 evacuation routing report.
 #include "report.h"
 
+#include "risk.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -128,6 +130,10 @@ void writeReport(std::ostream& out, const ReportInput& in) {
         << (in.opt.foresight ? "Foresight (all events known in advance)"
                              : "Reactive (events handled when they occur, unstarted trips re-planned)")
         << "\n";
+    if (in.opt.risk && in.opt.risk->active())
+        out << "RISK-AWARE: weights route " << in.opt.risk->routeWeight << ", shelter " << in.opt.risk->shelterWeight
+            << ", EMS " << in.opt.risk->emsWeight << " (learned from " << in.opt.risk->learnedRuns
+            << " simulated disasters, tested on held-out ones)\n";
     out << "CAR OCCUPANCY: " << sc.occupancy << " people/car (riders coordinate through the alert app)";
     if (sc.fileOccupancy > 0 && std::fabs(sc.fileOccupancy - sc.occupancy) > 1e-9)
         out << "; file listed " << sc.fileOccupancy;

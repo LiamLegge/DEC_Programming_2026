@@ -2,6 +2,7 @@
 //
 // Usage: evac <scenario.txt> [-o report.txt] [--json plan.json] [--foresight] [--bpr]
 //             [--simulate N [--seed S] [--types wildfire,flood,hurricane]]
+//             [--risk-aware [--learn-runs N] [--tune-runs N] [--test-runs N]]
 //
 // Reads one organizer scenario file, plans the evacuation, and writes the
 // routing report to a .txt file (default: <scenario>_report.txt) and stdout.
@@ -18,6 +19,7 @@
 #include "parser.h"
 #include "planner.h"
 #include "report.h"
+#include "risk.h"
 #include "simulate.h"
 
 namespace {
@@ -29,6 +31,10 @@ void usage() {
                  "                     <scenario>_disasters.txt (vulnerable zones + action plan)\n"
                  "  --seed S           random seed for the simulation (default 2026)\n"
                  "  --types LIST       disaster types to simulate (default: all three)\n"
+                 "  --risk-aware       learn road/shelter/zone risk from simulated disasters, tune the\n"
+                 "                     weights, test on held-out disasters (<scenario>_riskaware.txt) and\n"
+                 "                     plan with the weights if they generalise\n"
+                 "  --learn-runs N, --tune-runs N, --test-runs N   runs per disaster type (30, 15, 30)\n"
                  "  --json FILE        also write the plan as JSON for docs/viewer.html\n"
                  "  --foresight        plan knowing every future event (default: react when they occur)\n"
                  "  --bpr              add congestion delay as roads fill (BPR curve)\n"
@@ -43,7 +49,8 @@ int main(int argc, char** argv) {
     std::string inputPath, outputPath, jsonPath;
     PlannerOptions opt;
     SimOptions sim;
-    bool simulate = false;
+    bool simulate = false, riskAware = false;
+    RiskOptions riskOpts;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-o" && i + 1 < argc) outputPath = argv[++i];
@@ -51,6 +58,10 @@ int main(int argc, char** argv) {
         else if (a == "--foresight") opt.foresight = true;
         else if (a == "--simulate" && i + 1 < argc) { simulate = true; sim.runs = std::max(1, std::atoi(argv[++i])); }
         else if (a == "--seed" && i + 1 < argc) sim.seed = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--risk-aware") riskAware = true;
+        else if (a == "--learn-runs" && i + 1 < argc) riskOpts.learnRuns = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--tune-runs" && i + 1 < argc) riskOpts.tuneRuns = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--test-runs" && i + 1 < argc) riskOpts.testRuns = std::max(1, std::atoi(argv[++i]));
         else if (a == "--types" && i + 1 < argc) {
             sim.types.clear();
             std::stringstream list(argv[++i]);
@@ -74,6 +85,21 @@ int main(int argc, char** argv) {
 
     try {
         Scenario sc = parseScenario(inputPath);
+
+        // Risk-aware mode: learn and tune on simulated disasters before planning.
+        RiskModel riskModel;
+        if (riskAware) {
+            riskOpts.seed = sim.seed;
+            riskOpts.types = sim.types;
+            std::ostringstream riskReport;
+            riskModel = trainRiskAware(sc, opt, riskOpts, riskReport);
+            const std::string riskPath = stem + "_riskaware.txt";
+            std::ofstream riskOut(riskPath);
+            if (!riskOut) throw std::runtime_error("Cannot write risk-aware report to " + riskPath);
+            riskOut << riskReport.str();
+            std::cout << riskReport.str() << "Risk-aware evaluation written to " << riskPath << "\n\n";
+            if (riskModel.active()) opt.risk = &riskModel;
+        }
 
         Planner planner(sc, opt);
         PlanResult plan = planner.run();
@@ -112,7 +138,9 @@ int main(int argc, char** argv) {
 
         if (simulate) {
             std::ostringstream sim_report;
-            simulateDisasters(sc, opt, sim, sim_report);
+            PlannerOptions simOpt = opt;
+            simOpt.risk = nullptr;  // the simulator always describes the plain planner
+            simulateDisasters(sc, simOpt, sim, sim_report);
             const std::string simPath = stem + "_disasters.txt";
             std::ofstream simOut(simPath);
             if (!simOut) throw std::runtime_error("Cannot write simulation report to " + simPath);

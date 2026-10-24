@@ -2,3 +2,4 @@ build/
 *.exe
 scenarios/*_report.txt
 *_disasters.txt
+*_riskaware.txt

@@ -44,6 +44,8 @@ Writes `scenarios/initial_report.txt` (and prints it). Options:
 | `--simulate N` | Also run N randomized disasters of each type and write `<scenario>_disasters.txt` |
 | `--seed S` | Seed for the simulation (default 2026); same seed = same disasters, in C++ and the viewer |
 | `--types LIST` | Disaster types to simulate, e.g. `wildfire,flood` (default: all three) |
+| `--risk-aware` | Learn risk from simulated disasters, tune weights, test on held-out disasters (`<scenario>_riskaware.txt`), and plan with the weights if they generalise |
+| `--learn-runs N`, `--tune-runs N`, `--test-runs N` | Runs per disaster type for each stage (30, 15, 30) |
 
 ## Disaster simulator (plan before it happens)
 
@@ -75,6 +77,39 @@ The top zones' "station EMS vans here" action is tested by re-running the same
 disasters with the vans in place. The worst run of each type is listed with
 its seed and can be replayed in the viewer.
 
+## Risk-aware mode (the greedy planner learns from disasters)
+
+```bash
+./evac.exe input.txt --risk-aware
+```
+
+The plain planner always takes the earliest arrival. Risk-aware mode learns
+from simulated disasters and adds three penalties to its choices (capacity
+limits are unchanged; with all weights 0 it is exactly the plain planner):
+
+- **Route choice**: each road adds *route weight × its closure probability*
+  minutes to a route's cost.
+- **Shelter choice**: a destination adds *shelter weight × its loss probability*.
+- **EMS priority**: a waiting group counts as *EMS weight × its zone
+  vulnerability* minutes closer, so vulnerable zones are served first.
+
+Three disjoint seed sets keep it honest: **learn** (seed + 101) estimates the
+probabilities with the plain planner; **tune** (seed + 202) picks the weights by
+coordinate search over {0, 5, 10, 20, 40}, minimising *mean stranded people +
+0.1 × mean finish minutes*; **test** (seed, the same disasters as
+`--simulate`) compares plain vs risk-aware on disasters never used for
+learning or tuning, plus the plain scenario as given (the cost of caution).
+The weights are only used if they also win on the test set.
+
+Results with the default 30/15/30 runs per type:
+
+| Scenario | Weights (route, shelter, EMS) | Held-out stranded (mean) | Held-out finish | Plain scenario |
+|---|---|---|---|---|
+| initial | 5, 0, 5 | 188.7 → 179.2 | 142.0 → 141.7 | 149 → 149 min |
+| dynamic | 5, 0, 5 | 471.2 → 462.2 | 138.6 → 138.8 | 161 → 161 min |
+| input.txt (towns) | 20, 0, 0 | 3.0 → 1.9 | 69.6 → 75.6 | 67 → 74 min |
+| stress | rejected | 211.8 → 211.9 | 125.7 → 125.7 | plain kept |
+
 ## Explainer and live viewer
 
 Open [docs/viewer.html](docs/viewer.html) in a browser (no server needed). It
@@ -95,6 +130,7 @@ src/planner.*    EMS dispatch + CCRP car routing over 1-minute capacity slots, e
 src/maxflow.*    Dinic max-flow / min-cut: bottleneck roads; car, EMS-run and EMS-fleet lower bounds
 src/advisor.*    Preventative measures: per-zone risk, tested recommendations (what-if re-runs)
 src/simulate.*   Disaster simulator: wildfire/flood/hurricane templates, Monte Carlo runs, action plan
+src/risk.*       Risk-aware mode: learn road/shelter/zone risk, tune weights, held-out evaluation
 src/report.*     Report: assignments, events, capacity checks, critical roads, assumptions, JSON export
 src/main.cpp     CLI
 ```

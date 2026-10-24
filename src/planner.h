@@ -24,12 +24,15 @@
 
 #include "model.h"
 
+struct RiskModel;  // risk.h
+
 struct PlannerOptions {
     bool foresight = false;       // plan with all future events known from t = 0
     bool bpr = false;             // slow roads down as they fill (BPR curve)
     int horizonMin = 7 * 24 * 60; // give up on trips that cannot finish within this
     double bprAlpha = 0.15;
     double bprBeta = 4.0;
+    const RiskModel* risk = nullptr;  // risk-aware mode: penalties learned from simulated disasters
 };
 
 // One road traversal.
@@ -135,16 +138,22 @@ private:
     struct Path {
         int arrival = -1;
         int target = -1;
+        double cost = 0;      // arrival plus any risk penalties (equals arrival in plain mode)
         std::vector<Leg> legs;
     };
     using TargetFn = std::function<bool(int node, int t)>;
+    using PenaltyFn = std::function<double(int node)>;
 
     int dirOf(int road, int fromNode) const { return fromNode == sc_.roads[road].a ? 0 : 1; }
     int halfSlot(int road, int dir, int t) const;
     int freeSlots(int road, int from, int t) const;
     int earliestEntry(int road, int from, int t) const;
     int travelTime(int road, int ch, int t) const;
-    bool earliestPath(int from, int ready, const TargetFn& isTarget, Path& best) const;
+    bool earliestPath(int from, int ready, const TargetFn& isTarget, Path& best,
+                      const PenaltyFn& targetPenalty = nullptr, double maxBonus = 0) const;
+    double roadPenalty(int road) const;
+    double shelterPenalty(int node) const;
+    double zoneBonus(int node) const;
     void reserve(const std::vector<Leg>& legs, long long vehicles, int sign = 1);
     // Places left at a shelter: its beds plus the tents already pitched there.
     long long shelterRoom(int shelter) const {
